@@ -1,0 +1,465 @@
+/* kbdview.c - on-screen keyboard and statistics, Windows 10 flat style */
+#include "app.h"
+#include <wchar.h>
+
+static HWND s_hwnd;
+static HFONT s_font_key, s_font_key_big, s_font_key_tiny, s_font_small;
+static int s_font_unit = -1;
+static COLORREF s_accent = RGB(0, 120, 215);
+
+/* colours */
+#define C_BG          RGB(255, 255, 255)
+#define C_PLATE       RGB(232, 234, 237)
+#define C_PLATE_EDGE  RGB(208, 211, 216)
+#define C_KEY         RGB(255, 255, 255)
+#define C_KEY_EDGE    RGB(150, 150, 150)
+#define C_KEY_SHADOW  RGB(190, 193, 198)
+#define C_TEXT        RGB(26, 26, 26)
+#define C_TEXT_DIM    RGB(96, 96, 96)
+#define C_OK_FILL     RGB(223, 246, 221)
+#define C_OK_EDGE     RGB(16, 124, 16)
+#define C_BAD_FILL    RGB(253, 231, 233)
+#define C_BAD_EDGE    RGB(197, 15, 31)
+#define C_LED_ON      RGB(60, 210, 60)
+#define C_LED_OFF     RGB(200, 200, 200)
+
+typedef struct {
+    double unit;        /* pixels per quarter key */
+    int ox, oy;         /* origin of the key area */
+    RECT plate;
+    int info_y;         /* top of the statistics area */
+    int line_h;
+} Geo;
+
+typedef HRESULT (WINAPI *PFN_DwmColor)(DWORD *, BOOL *);
+
+static void load_accent(void)
+{
+    HMODULE m = LoadLibraryW(L"dwmapi.dll");
+    if (m) {
+        PFN_DwmColor f = (PFN_DwmColor)(void *)GetProcAddress(m, "DwmGetColorizationColor");
+        DWORD c;
+        BOOL opaque;
+        if (f && SUCCEEDED(f(&c, &opaque))) {
+            int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+            /* ignore very light or very dark colours, they make bad highlights */
+            int lum = (r * 299 + g * 587 + b * 114) / 1000;
+            if (lum > 40 && lum < 180) s_accent = RGB(r, g, b);
+        }
+    }
+}
+
+static int line_height(void)
+{
+    TEXTMETRICW tm;
+    HDC dc = GetDC(NULL);
+    HGDIOBJ old = SelectObject(dc, g_font);
+    GetTextMetricsW(dc, &tm);
+    SelectObject(dc, old);
+    ReleaseDC(NULL, dc);
+    return tm.tmHeight + SC(6);
+}
+
+static int info_height(void)
+{
+    return 3 * line_height() + SC(8);
+}
+
+#define PAD 8       /* outer padding, scaled */
+#define PLATE 4     /* plate margin in quarter units * unit / 4 */
+#define MAX_UNIT 15.0
+
+int kbdview_preferred_height(int width)
+{
+    const Geometry *g = g_layout->geo;
+    double unit = (double)(width - 2 * SC(PAD)) / (g->w + 2);
+    if (unit > SC(MAX_UNIT)) unit = SC(MAX_UNIT);
+    return (int)(unit * (g->h + 2)) + 2 * SC(PAD) + info_height();
+}
+
+static void geo_calc(const RECT *rc, Geo *o)
+{
+    const Geometry *g = g_layout->geo;
+    int w = rc->right - 2 * SC(PAD);
+    int h = rc->bottom - 2 * SC(PAD) - info_height();
+    double ux = (double)w / (g->w + 2), uy = (double)h / (g->h + 2);
+    int pw, ph;
+    o->unit = ux < uy ? ux : uy;
+    if (o->unit > SC(MAX_UNIT)) o->unit = SC(MAX_UNIT);
+    if (o->unit < 2) o->unit = 2;
+    pw = (int)(o->unit * (g->w + 2));
+    ph = (int)(o->unit * (g->h + 2));
+    o->plate.left = (rc->right - pw) / 2;
+    o->plate.top = SC(PAD);
+    o->plate.right = o->plate.left + pw;
+    o->plate.bottom = o->plate.top + ph;
+    o->ox = o->plate.left + (int)o->unit;
+    o->oy = o->plate.top + (int)o->unit;
+    o->line_h = line_height();
+    o->info_y = o->plate.bottom + SC(8);
+}
+
+static void make_fonts(int unit)
+{
+    LOGFONTW lf;
+    if (unit == s_font_unit && s_font_key) return;
+    if (s_font_key) DeleteObject(s_font_key);
+    if (s_font_key_big) DeleteObject(s_font_key_big);
+    if (s_font_key_tiny) DeleteObject(s_font_key_tiny);
+    GetObjectW(g_font, sizeof(lf), &lf);
+    lf.lfQuality = CLEARTYPE_QUALITY;
+    lf.lfHeight = -(unit * 11 / 10 > 6 ? unit * 11 / 10 : 6);
+    s_font_key = CreateFontIndirectW(&lf);
+    lf.lfHeight = -(unit * 17 / 10 > 8 ? unit * 17 / 10 : 8);
+    s_font_key_big = CreateFontIndirectW(&lf);
+    lf.lfHeight = -(unit * 8 / 10 > 6 ? unit * 8 / 10 : 6);
+    s_font_key_tiny = CreateFontIndirectW(&lf);
+    s_font_unit = unit;
+}
+
+void kbdview_fonts_changed(void)
+{
+    LOGFONTW lf;
+    s_font_unit = -1;
+    if (s_font_small) DeleteObject(s_font_small);
+    GetObjectW(g_font, sizeof(lf), &lf);
+    lf.lfHeight = lf.lfHeight * 85 / 100;
+    s_font_small = CreateFontIndirectW(&lf);
+    if (s_hwnd) InvalidateRect(s_hwnd, NULL, FALSE);
+}
+
+static void key_colors(unsigned st, COLORREF *fill, COLORREF *edge, COLORREF *text)
+{
+    if (st & KT_HELD) {
+        *fill = s_accent; *edge = s_accent; *text = RGB(255, 255, 255);
+    } else if (st & KT_CHATTER) {
+        *fill = C_BAD_FILL; *edge = C_BAD_EDGE; *text = C_BAD_EDGE;
+    } else if (st & KT_TESTED) {
+        *fill = C_OK_FILL; *edge = C_OK_EDGE; *text = RGB(14, 80, 14);
+    } else {
+        *fill = C_KEY; *edge = C_KEY_EDGE; *text = C_TEXT;
+    }
+}
+
+static void draw_label(HDC dc, const RECT *r, const WCHAR *label, COLORREF color)
+{
+    RECT tr = *r, calc;
+    int big = (wcschr(label, L'\n') == NULL && wcslen(label) <= 2);
+    int h;
+    SetTextColor(dc, color);
+    SelectObject(dc, big ? s_font_key_big : s_font_key);
+    InflateRect(&tr, -2, -1);
+    calc = tr;
+    DrawTextW(dc, label, -1, &calc, DT_CENTER | DT_CALCRECT | DT_NOPREFIX);
+    if (!big && calc.right - calc.left > tr.right - tr.left) {
+        /* long words ("Print Screen", "Delete"): smaller font */
+        SelectObject(dc, s_font_key_tiny);
+        calc = tr;
+        DrawTextW(dc, label, -1, &calc, DT_CENTER | DT_CALCRECT | DT_NOPREFIX);
+    }
+    h = calc.bottom - calc.top;
+    tr.top += ((tr.bottom - tr.top) - h) / 2;
+    DrawTextW(dc, label, -1, &tr, DT_CENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
+}
+
+static void draw_key(HDC dc, const Geo *g, const KeyGeo *k, unsigned st)
+{
+    COLORREF fill, edge, text;
+    int gap = (int)(g->unit * 0.35 + 0.5);
+    int rad = (int)(g->unit * 1.2);
+    int sh = g->unit >= 8 ? 2 : 1;
+    HPEN pen, spen;
+    HBRUSH br, sbr;
+    RECT r;
+    WCHAR label[64];
+
+    key_colors(st, &fill, &edge, &text);
+    pen = CreatePen(PS_SOLID, 1, edge);
+    br = CreateSolidBrush(fill);
+    spen = CreatePen(PS_SOLID, 1, C_KEY_SHADOW);
+    sbr = CreateSolidBrush(C_KEY_SHADOW);
+
+    r.left = g->ox + (int)(k->x * g->unit) + gap;
+    r.top = g->oy + (int)(k->y * g->unit) + gap;
+    r.right = g->ox + (int)((k->x + k->w) * g->unit) - gap;
+    r.bottom = g->oy + (int)((k->y + k->h) * g->unit) - gap;
+
+    if (k->w2) {
+        /* L-shaped key (ISO/AT Enter): both parts share the right edge */
+        POINT p[6];
+        int x1 = g->ox + (int)(k->x * g->unit) + gap;
+        int x2 = g->ox + (int)(k->x2 * g->unit) + gap;
+        int y2 = g->oy + (int)(k->y2 * g->unit);
+        int bot = g->oy + (int)((k->y2 + k->h2) * g->unit) - gap;
+        int step = (k->x2 > k->x) ? y2 - gap : y2 + gap;
+        int i;
+        p[0].x = x1;      p[0].y = r.top;
+        p[1].x = r.right; p[1].y = r.top;
+        p[2].x = r.right; p[2].y = bot;
+        p[3].x = x2;      p[3].y = bot;
+        p[4].x = x2;      p[4].y = step;
+        p[5].x = x1;      p[5].y = step;
+        for (i = 0; i < 6; i++) p[i].y += sh;
+        SelectObject(dc, spen); SelectObject(dc, sbr);
+        Polygon(dc, p, 6);
+        for (i = 0; i < 6; i++) p[i].y -= sh;
+        SelectObject(dc, pen); SelectObject(dc, br);
+        Polygon(dc, p, 6);
+        r.left = (x1 > x2 ? x1 : x2);
+        r.bottom = (k->x2 > k->x) ? step : bot;
+        if (k->x2 < k->x) r.top = step;
+    } else {
+        SelectObject(dc, spen); SelectObject(dc, sbr);
+        RoundRect(dc, r.left, r.top + sh, r.right, r.bottom + sh, rad, rad);
+        SelectObject(dc, pen); SelectObject(dc, br);
+        RoundRect(dc, r.left, r.top, r.right, r.bottom, rad, rad);
+    }
+
+    key_label(k->id, label, 64);
+    draw_label(dc, &r, label, text);
+
+    SelectObject(dc, GetStockObject(NULL_PEN));
+    SelectObject(dc, GetStockObject(NULL_BRUSH));
+    DeleteObject(pen); DeleteObject(br); DeleteObject(spen); DeleteObject(sbr);
+}
+
+static void draw_led(HDC dc, int x, int y, int d, BOOL on, const WCHAR *label)
+{
+    HBRUSH br = CreateSolidBrush(on ? C_LED_ON : C_LED_OFF);
+    HPEN pen = CreatePen(PS_SOLID, 1, on ? RGB(30, 150, 30) : RGB(160, 160, 160));
+    RECT tr;
+    SelectObject(dc, pen); SelectObject(dc, br);
+    Ellipse(dc, x, y, x + d, y + d);
+    SelectObject(dc, GetStockObject(NULL_PEN));
+    DeleteObject(br); DeleteObject(pen);
+    SetTextColor(dc, C_TEXT_DIM);
+    SelectObject(dc, s_font_small);
+    tr.left = x + d + d / 2; tr.top = y - d; tr.right = tr.left + 200; tr.bottom = y + 2 * d;
+    DrawTextW(dc, label, -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+}
+
+static void draw_leds(HDC dc, int x, int y, int span, int d)
+{
+    draw_led(dc, x, y, d, (GetKeyState(VK_NUMLOCK) & 1) != 0, L"Num");
+    draw_led(dc, x + span, y, d, (GetKeyState(VK_CAPITAL) & 1) != 0, L"Caps");
+    draw_led(dc, x + 2 * span, y, d, (GetKeyState(VK_SCROLL) & 1) != 0, L"Scroll");
+}
+
+/* draws text at x and returns the new x */
+static int text_at(HDC dc, int x, int y, int h, const WCHAR *s, COLORREF c)
+{
+    RECT r;
+    SIZE sz;
+    SetTextColor(dc, c);
+    r.left = x; r.top = y; r.right = x + 4000; r.bottom = y + h;
+    DrawTextW(dc, s, -1, &r, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    GetTextExtentPoint32W(dc, s, (int)wcslen(s), &sz);
+    return x + sz.cx;
+}
+
+static int swatch(HDC dc, int x, int y, int h, unsigned st, const WCHAR *label)
+{
+    COLORREF fill, edge, text;
+    HBRUSH br;
+    HPEN pen;
+    int s = h / 2;
+    key_colors(st, &fill, &edge, &text);
+    br = CreateSolidBrush(fill);
+    pen = CreatePen(PS_SOLID, 1, edge);
+    SelectObject(dc, pen); SelectObject(dc, br);
+    RoundRect(dc, x, y + (h - s) / 2, x + s, y + (h - s) / 2 + s, 4, 4);
+    SelectObject(dc, GetStockObject(NULL_PEN));
+    DeleteObject(br); DeleteObject(pen);
+    return text_at(dc, x + s + SC(4), y, h, label, C_TEXT_DIM) + SC(12);
+}
+
+static void draw_info(HDC dc, const Geo *g, const RECT *rc)
+{
+    WCHAR buf[512], name[64];
+    int x = g->plate.left, y = g->info_y, h = g->line_h;
+    int i, tested = 0, total = g_layout->geo->count, n;
+    int sep = SC(24);
+    const KtState *kt = &g_kt;
+
+    for (i = 0; i < total; i++)
+        if (kt_state(kt, g_layout->geo->keys[i].id) & KT_TESTED) tested++;
+
+    SelectObject(dc, g_font);
+    /* line 1: counters + legend */
+    _snwprintf(buf, 512, S(S_TESTED), tested, total); buf[511] = 0;
+    x = text_at(dc, x, y, h, buf, tested == total ? C_OK_EDGE : C_TEXT) + sep;
+    _snwprintf(buf, 512, S(S_HELD), kt->held); buf[511] = 0;
+    x = text_at(dc, x, y, h, buf, C_TEXT) + sep;
+    _snwprintf(buf, 512, S(S_MAXHELD), kt->max_held); buf[511] = 0;
+    x = text_at(dc, x, y, h, buf, C_TEXT) + sep;
+    _snwprintf(buf, 512, S(S_CHATTER), kt->chatter_events); buf[511] = 0;
+    x = text_at(dc, x, y, h, buf, kt->chatter_events ? C_BAD_EDGE : C_TEXT) + sep;
+
+    SelectObject(dc, s_font_small);
+    {
+        int lx = g->plate.right - SC(330);
+        if (lx < x) lx = x;
+        lx = swatch(dc, lx, y, h, 0, S(S_LEG_UNTESTED));
+        lx = swatch(dc, lx, y, h, KT_HELD, S(S_LEG_HELD));
+        lx = swatch(dc, lx, y, h, KT_TESTED, S(S_LEG_TESTED));
+        swatch(dc, lx, y, h, KT_CHATTER, S(S_LEG_CHATTER));
+    }
+
+    /* line 2: held keys and typematic */
+    y += h;
+    SelectObject(dc, g_font);
+    lstrcpynW(buf, S(S_HELDKEYS), 512);
+    n = 0;
+    for (i = 0; i < KC_INDEX_COUNT; i++) {
+        if (kt->key[i].state & KT_HELD) {
+            if (n++) lstrcatW(buf, L" + ");
+            key_name(kc_from_index(i), name, 64);
+            if (wcslen(buf) + wcslen(name) < 480) lstrcatW(buf, name);
+        }
+    }
+    if (!n) lstrcatW(buf, L"–");
+    x = text_at(dc, g->plate.left, y, h, buf, C_TEXT) + sep * 2;
+    if (kt->tm_id) {
+        WCHAR line[256];
+        key_name(kt->tm_id, name, 64);
+        _snwprintf(line, 256, S(S_TYPEMATIC), name, kt->tm_delay,
+                   kt->tm_rate10 / 10, kt->tm_rate10 % 10);
+        line[255] = 0;
+        if (x < g->plate.left + (g->plate.right - g->plate.left) / 2)
+            x = g->plate.left + (g->plate.right - g->plate.left) / 2;
+        text_at(dc, x, y, h, line, C_TEXT_DIM);
+    }
+
+    /* line 3: keys that are not on the layout, plus LEDs if the layout has no place for them */
+    y += h;
+    x = text_at(dc, g->plate.left, y, h, S(S_EXTRA), C_TEXT) + SC(8);
+    if (!g_nextra) x = text_at(dc, x, y, h, L"–", C_TEXT_DIM);
+    SelectObject(dc, s_font_small);
+    for (i = 0; i < g_nextra; i++) {
+        COLORREF fill, edge, text;
+        HBRUSH br;
+        HPEN pen;
+        SIZE sz;
+        RECT r;
+        key_name(g_extra[i], name, 64);
+        GetTextExtentPoint32W(dc, name, (int)wcslen(name), &sz);
+        if (x + sz.cx + SC(12) > g->plate.right - SC(200)) break;
+        key_colors(kt_state(kt, g_extra[i]) | KT_TESTED, &fill, &edge, &text);
+        if (kt_state(kt, g_extra[i]) & KT_HELD) key_colors(KT_HELD, &fill, &edge, &text);
+        br = CreateSolidBrush(fill);
+        pen = CreatePen(PS_SOLID, 1, edge);
+        SelectObject(dc, pen); SelectObject(dc, br);
+        r.left = x; r.top = y + SC(2); r.right = x + sz.cx + SC(10); r.bottom = y + h - SC(2);
+        RoundRect(dc, r.left, r.top, r.right, r.bottom, SC(6), SC(6));
+        SelectObject(dc, GetStockObject(NULL_PEN));
+        DeleteObject(br); DeleteObject(pen);
+        SetTextColor(dc, text);
+        DrawTextW(dc, name, -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        x = r.right + SC(6);
+    }
+    if (g_layout->geo->led_x == 0xFF) {
+        int d = SC(9);
+        draw_leds(dc, g->plate.right - SC(190), y + (h - d) / 2, SC(62), d);
+    }
+    (void)rc;
+}
+
+static void paint(HWND hwnd)
+{
+    PAINTSTRUCT ps;
+    RECT rc;
+    HDC dc = BeginPaint(hwnd, &ps), mem;
+    HBITMAP bmp;
+    HGDIOBJ oldbmp;
+    Geo g;
+    int i;
+    const Geometry *geo = g_layout->geo;
+
+    GetClientRect(hwnd, &rc);
+    mem = CreateCompatibleDC(dc);
+    bmp = CreateCompatibleBitmap(dc, rc.right, rc.bottom);
+    oldbmp = SelectObject(mem, bmp);
+    SetBkMode(mem, TRANSPARENT);
+
+    {
+        HBRUSH bg = CreateSolidBrush(C_BG);
+        FillRect(mem, &rc, bg);
+        DeleteObject(bg);
+    }
+    geo_calc(&rc, &g);
+    make_fonts((int)g.unit);
+
+    /* plate */
+    {
+        HBRUSH br = CreateSolidBrush(C_PLATE);
+        HPEN pen = CreatePen(PS_SOLID, 1, C_PLATE_EDGE);
+        SelectObject(mem, pen); SelectObject(mem, br);
+        RoundRect(mem, g.plate.left, g.plate.top, g.plate.right, g.plate.bottom,
+                  (int)(g.unit * 3), (int)(g.unit * 3));
+        SelectObject(mem, GetStockObject(NULL_PEN));
+        DeleteObject(br); DeleteObject(pen);
+    }
+
+    for (i = 0; i < geo->count; i++)
+        draw_key(mem, &g, &geo->keys[i], kt_state(&g_kt, geo->keys[i].id));
+
+    if (geo->led_x != 0xFF) {
+        int d = (int)(g.unit * 1.4);
+        int x = g.ox + (int)(geo->led_x * g.unit) + (int)g.unit;
+        int y = g.oy + (int)((geo->led_y + 2) * g.unit) - d / 2;
+        draw_leds(mem, x, y, (int)(g.unit * 5.3), d);
+    }
+
+    draw_info(mem, &g, &rc);
+
+    BitBlt(dc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
+    SelectObject(mem, oldbmp);
+    DeleteObject(bmp);
+    DeleteDC(mem);
+    EndPaint(hwnd, &ps);
+}
+
+static LRESULT CALLBACK kbd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+    switch (msg) {
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_PAINT:
+        paint(hwnd);
+        return 0;
+    case WM_SIZE:
+        InvalidateRect(hwnd, NULL, FALSE);
+        return 0;
+    case WM_GETDLGCODE:
+        return DLGC_WANTALLKEYS | DLGC_WANTCHARS | DLGC_WANTARROWS | DLGC_WANTTAB;
+    case WM_LBUTTONDOWN:
+        SetFocus(hwnd);
+        return 0;
+    /* swallow all keyboard messages: no menu activation, no Alt+F4, no beeps */
+    case WM_KEYDOWN: case WM_KEYUP: case WM_SYSKEYDOWN: case WM_SYSKEYUP:
+    case WM_CHAR: case WM_SYSCHAR: case WM_DEADCHAR: case WM_SYSDEADCHAR:
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+HWND kbdview_create(HWND parent, int id)
+{
+    WNDCLASSW wc;
+    ZeroMemory(&wc, sizeof(wc));
+    wc.lpfnWndProc = kbd_proc;
+    wc.hInstance = GetModuleHandleW(NULL);
+    wc.hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW);
+    wc.lpszClassName = L"RktKeyboardView";
+    RegisterClassW(&wc);
+    load_accent();
+    kbdview_fonts_changed();
+    s_hwnd = CreateWindowExW(0, wc.lpszClassName, L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+                             0, 0, 10, 10, parent, (HMENU)(INT_PTR)id, wc.hInstance, NULL);
+    return s_hwnd;
+}
+
+void kbdview_refresh(void)
+{
+    if (s_hwnd) InvalidateRect(s_hwnd, NULL, FALSE);
+}

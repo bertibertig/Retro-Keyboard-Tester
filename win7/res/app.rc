@@ -1,0 +1,27 @@
+#include <windows.h>
+
+1 ICON "rkt.ico"
+CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "app.manifest"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION 0,1,0,0
+PRODUCTVERSION 0,1,0,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "FileDescription", "Retro Keyboard Tester (Windows 7-10)"
+      VALUE "FileVersion", "0.1.0"
+      VALUE "ProductName", "Retro Keyboard Tester"
+      VALUE "ProductVersion", "0.1.0"
+      VALUE "OriginalFilename", "RKT7.EXE"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END
