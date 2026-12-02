@@ -6,7 +6,7 @@ im Look des jeweiligen Betriebssystems. Unterstützt PS/2-, USB- und AT-Tastatur
 
 | Ära | Verzeichnis | Status |
 |---|---|---|
-| Windows 7–10 | [`win7/`](win7/) | **v0.2 funktionsfähig** |
+| Windows 7–10 | [`win7/`](win7/) | **v0.2 funktionsfähig**, auf Windows 10 mit USB- und PS/2-Tastatur und -Maus getestet |
 | Windows XP | [`winxp/`](winxp/) | geplant |
 | Windows 95/98/ME | [`win9x/`](win9x/) | geplant |
 | DOS | [`dos/`](dos/) | geplant |
