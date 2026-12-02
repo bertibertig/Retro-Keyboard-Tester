@@ -55,13 +55,13 @@ static const WCHAR *const tbl[S_COUNT][2] = {
     /* S_VIA_HOOK */      { L" (hook)", L" (Hook)" },
     /* S_REPORT_SAVED */  { L"Report saved: %s", L"Bericht gespeichert: %s" },
     /* S_REPORT_FAILED */ { L"Could not save the report.", L"Der Bericht konnte nicht gespeichert werden." },
-    /* S_REPORT_FILTER */ { L"Text files (*.txt)\0*.txt\0All files\0*.*\0",
-                            L"Textdateien (*.txt)\0*.txt\0Alle Dateien\0*.*\0" },
+    /* S_REPORT_FILTER */ { L"Text report (*.txt)\0*.txt\0HTML report with keyboard picture (*.html)\0*.html\0JSON (for comparing, *.json)\0*.json\0",
+                            L"Textbericht (*.txt)\0*.txt\0HTML-Bericht mit Tastaturbild (*.html)\0*.html\0JSON (zum Vergleichen, *.json)\0*.json\0" },
     /* S_RPT_TITLE */     { L"Retro Keyboard Tester – Report", L"Retro Keyboard Tester – Bericht" },
     /* S_RPT_DATE */      { L"Date", L"Datum" },
     /* S_RPT_OS */        { L"Operating system", L"Betriebssystem" },
     /* S_RPT_LAYOUT */    { L"Layout", L"Layout" },
-    /* S_RPT_DEVICES */   { L"Keyboards", L"Tastaturen" },
+    /* S_RPT_DEVICES */   { L"Devices", L"Geräte" },
     /* S_RPT_SUMMARY */   { L"Summary", L"Zusammenfassung" },
     /* S_RPT_UNTESTED */  { L"Untested keys", L"Ungetestete Tasten" },
     /* S_RPT_CHATTERKEYS */{ L"Keys with chatter", L"Prellende Tasten" },
@@ -127,6 +127,25 @@ static const WCHAR *const tbl[S_COUNT][2] = {
     /* S_MOUSE_INFO */    { L"Right-click a key for details", L"Rechtsklick auf eine Taste für Details" },
     /* S_MENU_GUIDED */   { L"&Guided test", L"&Geführter Test" },
     /* S_MENU_ROLLOVER */ { L"&Rollover test", L"&Rollover-Test" },
+    /* S_MENU_COMPARE */  { L"&Compare reports…", L"Berichte &vergleichen…" },
+    /* S_USAGE */         { L"RKT7.exe [options]\n\n"
+                            L"/lang=de|en\tuser interface language\n"
+                            L"/layout=CODE\tkeyboard layout: %s\n"
+                            L"/report=FILE\tsave the report on exit (.txt, .html or .json)\n"
+                            L"/kiosk\t\tstart in workshop mode\n"
+                            L"/guided\t\tstart the guided test\n"
+                            L"/rollover\tstart the rollover test\n"
+                            L"/compare A.json B.json OUT.html\n\t\tcompare two reports and exit\n\n"
+                            L"Exit code: 0 all keys tested and fine, 1 untested keys, 2 chatter or defective keys, 3 bad arguments.",
+                            L"RKT7.exe [Optionen]\n\n"
+                            L"/lang=de|en\tSprache der Oberfläche\n"
+                            L"/layout=CODE\tTastaturlayout: %s\n"
+                            L"/report=DATEI\tBericht beim Beenden speichern (.txt, .html oder .json)\n"
+                            L"/kiosk\t\tim Werkstattmodus starten\n"
+                            L"/guided\t\tgeführten Test starten\n"
+                            L"/rollover\tRollover-Test starten\n"
+                            L"/compare A.json B.json AUS.html\n\t\tzwei Berichte vergleichen und beenden\n\n"
+                            L"Exitcode: 0 alle Tasten getestet und in Ordnung, 1 ungetestete Tasten, 2 prellende oder defekte Tasten, 3 falsche Argumente." },
 };
 
 const WCHAR *S(int id)

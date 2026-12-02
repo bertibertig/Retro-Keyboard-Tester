@@ -39,7 +39,7 @@ enum {
     S_EV_WHEEL, S_EV_REVERSAL, S_EV_DCLICK,
     S_M_CLICKS, S_M_CHATTER, S_M_WHEEL, S_M_REVERSALS, S_M_RATE, S_M_MOVE, S_M_HINT, S_M_TRAIL,
     S_MENU_FILE, S_MENU_SAVE, S_MENU_EXIT, S_MENU_VIEW, S_MENU_KIOSK, S_MENU_BLINK, S_MENU_SOUND, S_MENU_LANG, S_MENU_TEST, S_MENU_THRESH, S_MENU_AUTODEV, S_MENU_HELP, S_MENU_ABOUT, S_ABOUT_TEXT, S_KEY_INFO, S_KEY_DEFECT, S_KEY_THRESH, S_THRESH_GLOBAL, S_HUNG, S_DEFECTS, S_LEG_DEFECT, S_EV_INJECTED, S_COL_CHAR, S_NEWDEV, S_NEXT, S_EXITKIOSK, S_KIOSK_SAVED, S_RPT_DEFECTS, S_RPT_HOLD, S_MENU_LANG_AUTO, S_MOUSE_INFO,
-    S_MENU_GUIDED, S_MENU_ROLLOVER,
+    S_MENU_GUIDED, S_MENU_ROLLOVER, S_MENU_COMPARE, S_USAGE,
     S_COUNT
 };
 extern int g_lang_de;
@@ -188,6 +188,12 @@ void app_paint_done(void);                 /* 1 if the scan rate device is PS/2 
 
 /* ---- report.c ------------------------------------------------------- */
 BOOL report_save(HWND owner, WCHAR *saved_path, int n);
-BOOL report_write(const WCHAR *path);
+BOOL report_write(const WCHAR *path);      /* .txt, .html or .json by extension */
+int report_exit_code(void);
+BOOL write_utf8(const WCHAR *file, const WCHAR *text, size_t len, BOOL bom);
+
+/* ---- compare.c ------------------------------------------------------ */
+void report_compare(HWND owner);
+BOOL report_compare_files(const WCHAR *fa, const WCHAR *fb, const WCHAR *out, WCHAR *err, int nerr);
 
 #endif

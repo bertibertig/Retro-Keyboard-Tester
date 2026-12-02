@@ -1,5 +1,6 @@
 /* main.c - Retro Keyboard Tester for Windows 7-10 */
 #include "app.h"
+#include <shellapi.h>
 #include <commctrl.h>
 #include <uxtheme.h>
 #include <wchar.h>
@@ -24,6 +25,7 @@
 
 #define IDM_SAVE        200
 #define IDM_EXIT        201
+#define IDM_COMPARE     202
 #define IDM_KIOSK       210
 #define IDM_BLINK       211
 #define IDM_SOUND       212
@@ -89,6 +91,7 @@ static const BYTE g_led_vk[3] = { VK_NUMLOCK, VK_CAPITAL, VK_SCROLL };
 static WCHAR g_status_msg[512];
 
 static HWND g_btn_next, g_btn_exitkiosk;
+static WCHAR g_cl_report[MAX_PATH];     /* /report=file: written on exit */
 static BOOL g_kiosk;
 static WINDOWPLACEMENT g_kiosk_place;
 static unsigned g_hover_id;
@@ -594,6 +597,7 @@ static HMENU build_menu(void)
 
     m = CreatePopupMenu();
     AppendMenuW(m, MF_STRING, IDM_SAVE, S(S_MENU_SAVE));
+    AppendMenuW(m, MF_STRING, IDM_COMPARE, S(S_MENU_COMPARE));
     AppendMenuW(m, MF_SEPARATOR, 0, NULL);
     AppendMenuW(m, MF_STRING, IDM_EXIT, S(S_MENU_EXIT));
     AppendMenuW(bar, MF_POPUP, (UINT_PTR)m, S(S_MENU_FILE));
@@ -1240,6 +1244,10 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             if (g_mode == 0) led_test_start();
             focus_keyboard();
             return 0;
+        case IDM_COMPARE:
+            report_compare(hwnd);
+            focus_keyboard();
+            return 0;
         case IDM_ROLLOVER:
         case IDM_GUIDED:
             if (g_mode != 0) { TabCtrl_SetCurSel(g_tab, 0); set_mode(0); }
@@ -1304,18 +1312,83 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         break;
 
     case WM_DESTROY:
+        if (g_cl_report[0]) report_write(g_cl_report);
         settings_save();
         if (g_hook) UnhookWindowsHookEx(g_hook);
         g_hook = NULL;
         accessibility_shortcuts(TRUE);
-        PostQuitMessage(0);
+        PostQuitMessage(report_exit_code());
         return 0;
     }
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
+/* ---- command line -------------------------------------------------- */
+
+static void usage(void)
+{
+    WCHAR codes[400], t[1600];
+    int i;
+    codes[0] = 0;
+    for (i = 0; i < rkt_layout_count; i++) {
+        WCHAR c[40];
+        utf8_to_w(rkt_layouts[i].code, c, 40);
+        if (i) lstrcatW(codes, L", ");
+        lstrcatW(codes, c);
+    }
+    _snwprintf(t, 1600, S(S_USAGE), codes);
+    t[1599] = 0;
+    MessageBoxW(NULL, t, S(S_APPTITLE), MB_OK | MB_ICONINFORMATION);
+}
+
+/* returns -1 to go on, otherwise the exit code */
+static int parse_cmdline(int *kiosk, int *start)
+{
+    int argc, i, rc = -1;
+    LPWSTR *argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (!argv) return -1;
+    for (i = 1; i < argc && rc < 0; i++) {
+        WCHAR *a = argv[i], *v;
+        if (*a != L'/' && *a != L'-') { usage(); rc = 3; break; }
+        a++;
+        if (*a == L'-') a++;
+        v = wcschr(a, L'=');
+        if (!v) v = wcschr(a, L':');
+        if (v) *v++ = 0;
+        if (!lstrcmpiW(a, L"lang") && v) {
+            g_lang_de = !lstrcmpiW(v, L"de");
+        } else if (!lstrcmpiW(a, L"layout") && v) {
+            char code[40];
+            int li;
+            WideCharToMultiByte(CP_UTF8, 0, v, -1, code, 40, NULL, NULL);
+            code[39] = 0;
+            li = layout_by_code(code);
+            if (li < 0) { usage(); rc = 3; }
+            else g_layout = &rkt_layouts[li];
+        } else if (!lstrcmpiW(a, L"report") && v) {
+            GetFullPathNameW(v, MAX_PATH, g_cl_report, NULL);
+        } else if (!lstrcmpiW(a, L"kiosk")) {
+            *kiosk = 1;
+        } else if (!lstrcmpiW(a, L"guided")) {
+            *start = WZ_GUIDED;
+        } else if (!lstrcmpiW(a, L"rollover")) {
+            *start = WZ_ROLLOVER;
+        } else if (!lstrcmpiW(a, L"compare") && i + 3 < argc) {
+            WCHAR err[600];
+            if (report_compare_files(argv[i + 1], argv[i + 2], argv[i + 3], err, 600)) rc = 0;
+            else { MessageBoxW(NULL, err, S(S_APPTITLE), MB_OK | MB_ICONWARNING); rc = 3; }
+        } else {
+            usage();
+            rc = 3;
+        }
+    }
+    LocalFree(argv);
+    return rc;
+}
+
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show)
 {
+    int cl_kiosk = 0, cl_start = WZ_NONE, rc;
     WNDCLASSEXW wc;
     INITCOMMONCONTROLSEX icc;
     MSG m;
@@ -1339,6 +1412,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show)
     icc.dwICC = ICC_LISTVIEW_CLASSES | ICC_BAR_CLASSES | ICC_STANDARD_CLASSES;
     InitCommonControlsEx(&icc);
     choose_defaults();
+    rc = parse_cmdline(&cl_kiosk, &cl_start);
+    if (rc >= 0) return rc;
 
     ZeroMemory(&wc, sizeof(wc));
     wc.cbSize = sizeof(wc);
@@ -1370,6 +1445,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show)
     if (!hwnd) return 1;
     ShowWindow(hwnd, show);
     UpdateWindow(hwnd);
+    if (cl_kiosk) set_kiosk(TRUE);
+    if (cl_start) wizard_start(cl_start);
 
     while (GetMessageW(&m, NULL, 0, 0) > 0) {
         TranslateMessage(&m);

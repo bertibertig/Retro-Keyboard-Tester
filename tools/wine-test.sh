@@ -8,6 +8,8 @@ EXE=$ROOT/win7/build/RKT7.exe
 mkdir -p "$OUT"
 export WINEPREFIX=${WINEPREFIX:-$HOME/.wine-rkt}
 export WINEDEBUG=-all
+# no sound from test runs (click/alarm would play on the host)
+export WINEDLLOVERRIDES="winepulse.drv,winealsa.drv,wineoss.drv,winecoreaudio.drv=d"
 DISP=:97
 Xvfb $DISP -screen 0 1280x900x24 >/dev/null 2>&1 &
 XPID=$!
