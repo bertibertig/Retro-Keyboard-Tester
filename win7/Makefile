@@ -9,9 +9,9 @@ CFLAGS  = -std=c99 -Os -mcrtdll=msvcrt-os -D__MSVCRT_VERSION__=0x700 -Wall -Wext
           -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0601 -DWINVER=0x0601 \
           -I$(COMMON) -Isrc
 LDFLAGS = -mwindows -municode -s -static-libgcc -mcrtdll=msvcrt-os
-LIBS    = -lcomctl32 -lcomdlg32 -luxtheme -lgdi32 -luser32 -lkernel32
+LIBS    = -lwinmm -lshell32 -lcomctl32 -lcomdlg32 -luxtheme -lgdi32 -luser32 -lkernel32
 
-SRC = src/main.c src/kbdview.c src/devices.c src/strings.c src/report.c src/mouseview.c \
+SRC = src/main.c src/kbdview.c src/devices.c src/strings.c src/report.c src/mouseview.c src/settings.c src/sound.c src/adapters.c \
       $(COMMON)/keycodes.c $(COMMON)/layouts.c $(COMMON)/kbtest.c $(COMMON)/mstest.c
 OBJ = $(patsubst %.c,build/%.o,$(notdir $(SRC))) build/app.res.o
 OUT = build/RKT7.exe

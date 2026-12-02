@@ -72,6 +72,7 @@ static void build(Buf *b)
     for (i = 0; i < g_ndev; i++) {
         dev_long(i, w, 512);
         putf(b, L"%s\r\n    %s\r\n", w, g_dev[i].path);
+        if (g_dev[i].adapter[0]) putf(b, L"    %s\r\n", g_dev[i].adapter);
     }
 
     for (i = 0; i < g->count; i++)
@@ -104,6 +105,23 @@ static void build(Buf *b)
     }
     if (!n) putf(b, L"%s\r\n", S(S_RPT_NONE));
 
+    heading(b, S(S_RPT_DEFECTS));
+    for (i = 0, n = 0; i < KC_INDEX_COUNT; i++) {
+        if (!(g_kt.key[i].state & KT_DEFECT)) continue;
+        key_name(kc_from_index(i), name, 64);
+        putf(b, L"%s%s", n++ ? L", " : L"", name);
+    }
+    put(b, n ? L"\r\n" : S(S_RPT_NONE));
+    if (!n) put(b, L"\r\n");
+
+    heading(b, S(S_RPT_HOLD));
+    for (i = 0; i < g->count; i++) {
+        const KtKey *k = kt_key(&g_kt, g->keys[i].id);
+        if (!k || !k->hold_min) continue;
+        key_name(g->keys[i].id, name, 64);
+        putf(b, L"%-14s %5lu / %5lu ms  (%u×)\r\n", name, k->hold_min, k->hold_max, k->downs);
+    }
+
     if (g_nextra) {
         heading(b, S(S_EXTRA));
         for (i = 0; i < g_nextra; i++) {
@@ -133,37 +151,18 @@ static void build(Buf *b)
         WCHAR c[7][128];
         int col;
         for (col = 0; col < 7; col++) log_format(e, col, c[col], 128);
-        putf(b, L"%10s  %-14s %-28s %-10s %-14s %-4s %s\r\n", c[0], c[1], c[2], c[3], c[4], c[5], c[6]);
+        putf(b, L"%10s  %-14s %-28s %-10s %-14s %-4s %-16s %s\r\n", c[0], c[1], c[2], c[3], c[4], c[5], c[6], e->ch);
     }
 }
 
-BOOL report_save(HWND owner, WCHAR *saved_path, int n)
+BOOL report_write(const WCHAR *file)
 {
-    OPENFILENAMEW ofn;
-    WCHAR file[MAX_PATH];
-    SYSTEMTIME st;
     Buf b = { NULL, 0, 0 };
     HANDLE h;
     char *utf8;
     int len;
     DWORD wr;
     BOOL ok = FALSE;
-
-    saved_path[0] = 0;
-    GetLocalTime(&st);
-    _snwprintf(file, MAX_PATH, L"keyboard-report-%04u%02u%02u-%02u%02u.txt",
-               st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute);
-    file[MAX_PATH - 1] = 0;
-    ZeroMemory(&ofn, sizeof(ofn));
-    ofn.lStructSize = sizeof(ofn);
-    ofn.hwndOwner = owner;
-    ofn.lpstrFilter = S(S_REPORT_FILTER);
-    ofn.lpstrFile = file;
-    ofn.nMaxFile = MAX_PATH;
-    ofn.lpstrDefExt = L"txt";
-    ofn.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
-    if (!GetSaveFileNameW(&ofn)) return FALSE;
-    lstrcpynW(saved_path, file, n);
 
     build(&b);
     if (!b.p) return FALSE;
@@ -181,4 +180,28 @@ BOOL report_save(HWND owner, WCHAR *saved_path, int n)
     }
     free(b.p);
     return ok;
+}
+
+BOOL report_save(HWND owner, WCHAR *saved_path, int n)
+{
+    OPENFILENAMEW ofn;
+    WCHAR file[MAX_PATH];
+    SYSTEMTIME st;
+
+    saved_path[0] = 0;
+    GetLocalTime(&st);
+    _snwprintf(file, MAX_PATH, L"keyboard-report-%04u%02u%02u-%02u%02u.txt",
+               st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute);
+    file[MAX_PATH - 1] = 0;
+    ZeroMemory(&ofn, sizeof(ofn));
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = owner;
+    ofn.lpstrFilter = S(S_REPORT_FILTER);
+    ofn.lpstrFile = file;
+    ofn.nMaxFile = MAX_PATH;
+    ofn.lpstrDefExt = L"txt";
+    ofn.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    if (!GetSaveFileNameW(&ofn)) return FALSE;
+    lstrcpynW(saved_path, file, n);
+    return report_write(file);
 }

@@ -37,6 +37,7 @@ enum {
     S_MW_UP, S_MW_DOWN, S_MW_LEFT, S_MW_RIGHT,
     S_EV_WHEEL, S_EV_REVERSAL, S_EV_DCLICK,
     S_M_CLICKS, S_M_CHATTER, S_M_WHEEL, S_M_REVERSALS, S_M_RATE, S_M_MOVE, S_M_HINT, S_M_TRAIL,
+    S_MENU_FILE, S_MENU_SAVE, S_MENU_EXIT, S_MENU_VIEW, S_MENU_KIOSK, S_MENU_BLINK, S_MENU_SOUND, S_MENU_LANG, S_MENU_TEST, S_MENU_THRESH, S_MENU_AUTODEV, S_MENU_HELP, S_MENU_ABOUT, S_ABOUT_TEXT, S_KEY_INFO, S_KEY_DEFECT, S_KEY_THRESH, S_THRESH_GLOBAL, S_HUNG, S_DEFECTS, S_LEG_DEFECT, S_EV_INJECTED, S_COL_CHAR, S_NEWDEV, S_NEXT, S_EXITKIOSK, S_KIOSK_SAVED, S_RPT_DEFECTS, S_RPT_HOLD, S_MENU_LANG_AUTO, S_MOUSE_INFO,
     S_COUNT
 };
 extern int g_lang_de;
@@ -56,6 +57,7 @@ typedef struct {
     unsigned short vid, pid;
     WCHAR name[128];
     WCHAR path[260];
+    WCHAR adapter[300];     /* known adapter/converter/KVM, "" if none */
 } KbDevice;
 
 #define MAX_DEVICES 32
@@ -65,6 +67,7 @@ extern int g_ndev;
 void devices_refresh(void);
 int devices_find(HANDLE h);                 /* index or -1 */
 const WCHAR *dev_type_name(int type);
+BOOL adapter_lookup(unsigned short vid, unsigned short pid, const WCHAR *product, WCHAR *buf, int n);
 void dev_short(int idx, WCHAR *buf, int n); /* "USB #1" */
 void dev_long(int idx, WCHAR *buf, int n);  /* "[USB] Name (046D:C31C)" */
 
@@ -78,7 +81,10 @@ typedef struct {
     int dev;                /* device index, -1 unknown/injected */
     unsigned long reps;     /* collapsed repeats */
     unsigned long gap;      /* chatter gap */
+    WCHAR ch[8];            /* character produced (WM_CHAR), "" if none */
 } LogEntry;
+
+#define EV_INJECTED 0x80    /* LogEntry.ev: injected input, not counted */
 
 #define LOG_MAX 5000
 extern LogEntry g_log[LOG_MAX];
@@ -107,6 +113,8 @@ HWND kbdview_create(HWND parent, int id);
 int kbdview_preferred_height(int width);
 void kbdview_refresh(void);
 void kbdview_fonts_changed(void);
+unsigned kbdview_key_at(int x, int y);
+void kbdview_blink_tick(void);
 
 /* ---- mouseview.c ---------------------------------------------------- */
 HWND mouseview_create(HWND parent, int id);
@@ -121,7 +129,32 @@ void mouse_cursor_move(int x, int y);       /* main.c */
 COLORREF kbdview_accent(void);
 void kbdview_state_colors(unsigned st, COLORREF *fill, COLORREF *edge, COLORREF *text);
 
+/* ---- settings.c ----------------------------------------------------- */
+typedef struct {
+    int lang;               /* -1 auto, 0 English, 1 German */
+    char layout[32];        /* layout code, "" = automatic */
+    int chatter_ms;         /* keyboard chatter threshold */
+    int sound;              /* click sound */
+    int blink;              /* blink untested keys */
+    int autodev;            /* switch to newly connected devices */
+    int capture;            /* capture system keys */
+    int theme;              /* look, see kbdview.c */
+} Settings;
+extern Settings g_set;
+void settings_load(void);
+void settings_save(void);
+
+/* ---- sound.c -------------------------------------------------------- */
+void sound_play(int kind);  /* 0 click, 1 alarm */
+
+/* ---- main.c helpers for the views ------------------------------------ */
+void key_context_menu(unsigned id, int sx, int sy);
+void key_hover(unsigned id);
+void log_attach_char(WCHAR ch, int dead);
+unsigned long app_now_ms(void);
+
 /* ---- report.c ------------------------------------------------------- */
 BOOL report_save(HWND owner, WCHAR *saved_path, int n);
+BOOL report_write(const WCHAR *path);
 
 #endif

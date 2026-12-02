@@ -6,6 +6,7 @@ static HWND s_hwnd;
 static HFONT s_font_key, s_font_key_big, s_font_key_tiny, s_font_small;
 static int s_font_unit = -1;
 static COLORREF s_accent = RGB(0, 120, 215);
+static int s_blink;                 /* blink phase for untested keys */
 
 /* colours */
 #define C_BG          RGB(255, 255, 255)
@@ -30,6 +31,9 @@ typedef struct {
     int info_y;         /* top of the statistics area */
     int line_h;
 } Geo;
+
+static Geo s_geo;
+static int s_geo_valid;
 
 typedef HRESULT (WINAPI *PFN_DwmColor)(DWORD *, BOOL *);
 
@@ -132,7 +136,7 @@ static void key_colors(unsigned st, COLORREF *fill, COLORREF *edge, COLORREF *te
 {
     if (st & KT_HELD) {
         *fill = s_accent; *edge = s_accent; *text = RGB(255, 255, 255);
-    } else if (st & KT_CHATTER) {
+    } else if (st & (KT_CHATTER | KT_DEFECT)) {
         *fill = C_BAD_FILL; *edge = C_BAD_EDGE; *text = C_BAD_EDGE;
     } else if (st & KT_TESTED) {
         *fill = C_OK_FILL; *edge = C_OK_EDGE; *text = RGB(14, 80, 14);
@@ -184,7 +188,11 @@ static void draw_key(HDC dc, const Geo *g, const KeyGeo *k, unsigned st)
     WCHAR label[64];
 
     key_colors(st, &fill, &edge, &text);
-    pen = CreatePen(PS_SOLID, 1, edge);
+    if (g_set.blink && s_blink && !(st & (KT_TESTED | KT_HELD | KT_DEFECT))) {
+        fill = RGB(255, 236, 200);
+        edge = RGB(230, 120, 0);
+    }
+    pen = CreatePen(PS_SOLID, (g_set.blink && s_blink && !(st & KT_TESTED)) ? 2 : 1, edge);
     br = CreateSolidBrush(fill);
     spen = CreatePen(PS_SOLID, 1, C_KEY_SHADOW);
     sbr = CreateSolidBrush(C_KEY_SHADOW);
@@ -227,6 +235,16 @@ static void draw_key(HDC dc, const Geo *g, const KeyGeo *k, unsigned st)
 
     key_label(k->id, label, 64);
     draw_label(dc, &r, label, text);
+
+    if (st & KT_DEFECT) {
+        HPEN xp = CreatePen(PS_SOLID, 2, C_BAD_EDGE);
+        int in = (int)(g->unit * 0.6);
+        SelectObject(dc, xp);
+        MoveToEx(dc, r.left + in, r.top + in, NULL); LineTo(dc, r.right - in, r.bottom - in);
+        MoveToEx(dc, r.right - in, r.top + in, NULL); LineTo(dc, r.left + in, r.bottom - in);
+        SelectObject(dc, GetStockObject(NULL_PEN));
+        DeleteObject(xp);
+    }
 
     SelectObject(dc, GetStockObject(NULL_PEN));
     SelectObject(dc, GetStockObject(NULL_BRUSH));
@@ -304,15 +322,24 @@ static void draw_info(HDC dc, const Geo *g, const RECT *rc)
     x = text_at(dc, x, y, h, buf, C_TEXT) + sep;
     _snwprintf(buf, 512, S(S_CHATTER), kt->chatter_events); buf[511] = 0;
     x = text_at(dc, x, y, h, buf, kt->chatter_events ? C_BAD_EDGE : C_TEXT) + sep;
+    {
+        int d = 0;
+        for (i = 0; i < KC_INDEX_COUNT; i++) if (kt->key[i].state & KT_DEFECT) d++;
+        if (d) {
+            _snwprintf(buf, 512, S(S_DEFECTS), d); buf[511] = 0;
+            x = text_at(dc, x, y, h, buf, C_BAD_EDGE) + sep;
+        }
+    }
 
     SelectObject(dc, s_font_small);
     {
-        int lx = g->plate.right - SC(330);
+        int lx = g->plate.right - SC(400);
         if (lx < x) lx = x;
         lx = swatch(dc, lx, y, h, 0, S(S_LEG_UNTESTED));
         lx = swatch(dc, lx, y, h, KT_HELD, S(S_LEG_HELD));
         lx = swatch(dc, lx, y, h, KT_TESTED, S(S_LEG_TESTED));
-        swatch(dc, lx, y, h, KT_CHATTER, S(S_LEG_CHATTER));
+        lx = swatch(dc, lx, y, h, KT_CHATTER, S(S_LEG_CHATTER));
+        swatch(dc, lx, y, h, KT_DEFECT, S(S_LEG_DEFECT));
     }
 
     /* line 2: held keys and typematic */
@@ -329,6 +356,17 @@ static void draw_info(HDC dc, const Geo *g, const RECT *rc)
     }
     if (!n) lstrcatW(buf, L"–");
     x = text_at(dc, g->plate.left, y, h, buf, C_TEXT) + sep * 2;
+    {
+        unsigned long held_ms;
+        unsigned hung = kt_hung(kt, app_now_ms(), 5000, &held_ms);
+        if (hung) {
+            WCHAR line[160];
+            key_name(hung, name, 64);
+            _snwprintf(line, 160, S(S_HUNG), name, held_ms / 1000);
+            line[159] = 0;
+            x = text_at(dc, x, y, h, line, C_BAD_EDGE) + sep * 2;
+        }
+    }
     if (kt->tm_id) {
         WCHAR line[256];
         key_name(kt->tm_id, name, 64);
@@ -397,6 +435,8 @@ static void paint(HWND hwnd)
         DeleteObject(bg);
     }
     geo_calc(&rc, &g);
+    s_geo = g;
+    s_geo_valid = 1;
     make_fonts((int)g.unit);
 
     /* plate */
@@ -429,6 +469,26 @@ static void paint(HWND hwnd)
     EndPaint(hwnd, &ps);
 }
 
+/* key under a client point, 0 if none */
+unsigned kbdview_key_at(int x, int y)
+{
+    const Geometry *geo = g_layout->geo;
+    int i;
+    if (!s_geo_valid) return 0;
+    for (i = 0; i < geo->count; i++) {
+        const KeyGeo *k = &geo->keys[i];
+        double kx = (x - s_geo.ox) / s_geo.unit, ky = (y - s_geo.oy) / s_geo.unit;
+        if (kx >= k->x && kx < k->x + k->w && ky >= k->y && ky < k->y + k->h) return k->id;
+        if (k->w2 && kx >= k->x2 && kx < k->x2 + k->w2 && ky >= k->y2 && ky < k->y2 + k->h2) return k->id;
+    }
+    return 0;
+}
+
+void kbdview_blink_tick(void)
+{
+    s_blink = !s_blink;
+}
+
 static LRESULT CALLBACK kbd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
     switch (msg) {
@@ -445,9 +505,26 @@ static LRESULT CALLBACK kbd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_LBUTTONDOWN:
         SetFocus(hwnd);
         return 0;
-    /* swallow all keyboard messages: no menu activation, no Alt+F4, no beeps */
+    case WM_RBUTTONUP: {
+        unsigned id = kbdview_key_at((short)LOWORD(lp), (short)HIWORD(lp));
+        POINT pt;
+        pt.x = (short)LOWORD(lp); pt.y = (short)HIWORD(lp);
+        ClientToScreen(hwnd, &pt);
+        if (id) key_context_menu(id, pt.x, pt.y);
+        return 0;
+    }
+    case WM_MOUSEMOVE:
+        key_hover(kbdview_key_at((short)LOWORD(lp), (short)HIWORD(lp)));
+        return 0;
+    /* characters produced by the OS layout go into the log */
+    case WM_CHAR: case WM_SYSCHAR:
+        log_attach_char((WCHAR)wp, 0);
+        return 0;
+    case WM_DEADCHAR: case WM_SYSDEADCHAR:
+        log_attach_char((WCHAR)wp, 1);
+        return 0;
+    /* swallow all other keyboard messages: no menu activation, no Alt+F4, no beeps */
     case WM_KEYDOWN: case WM_KEYUP: case WM_SYSKEYDOWN: case WM_SYSKEYUP:
-    case WM_CHAR: case WM_SYSCHAR: case WM_DEADCHAR: case WM_SYSDEADCHAR:
     case WM_MOUSEWHEEL:
         return 0;
     }

@@ -10,7 +10,12 @@ void kt_init(KtState *s, unsigned long chatter_ms)
 
 void kt_reset(KtState *s)
 {
+    /* keep the configured per key thresholds */
+    unsigned short thr[KC_INDEX_COUNT];
+    int i;
+    for (i = 0; i < KC_INDEX_COUNT; i++) thr[i] = s->key[i].chatter_ms;
     kt_init(s, s->chatter_ms);
+    for (i = 0; i < KC_INDEX_COUNT; i++) s->key[i].chatter_ms = thr[i];
 }
 
 int kt_event(KtState *s, unsigned id, int down, unsigned long ms, unsigned long *gap_ms)
@@ -38,7 +43,7 @@ int kt_event(KtState *s, unsigned id, int down, unsigned long ms, unsigned long 
             return KT_EV_REPEAT;
         }
         ev = KT_EV_DOWN;
-        if ((k->state & KT_HADUP) && ms - k->t_up < s->chatter_ms) {
+        if ((k->state & KT_HADUP) && ms - k->t_up < (k->chatter_ms ? k->chatter_ms : s->chatter_ms)) {
             ev |= KT_EV_CHATTER;
             k->chatters++;
             k->state |= KT_CHATTER;
@@ -61,8 +66,54 @@ int kt_event(KtState *s, unsigned id, int down, unsigned long ms, unsigned long 
     }
     k->state &= ~KT_HELD;
     k->state |= KT_HADUP;
+    k->hold_last = ms - k->t_down;
+    if (k->hold_min == 0 || k->hold_last < k->hold_min) k->hold_min = k->hold_last ? k->hold_last : 1;
+    if (k->hold_last > k->hold_max) k->hold_max = k->hold_last;
     if (s->held > 0) s->held--;
     return KT_EV_UP;
+}
+
+void kt_set_defect(KtState *s, unsigned id, int defect)
+{
+    int i = kc_index(id);
+    if (i < 0) return;
+    if (defect) s->key[i].state |= KT_DEFECT;
+    else s->key[i].state &= ~KT_DEFECT;
+}
+
+void kt_set_key_chatter(KtState *s, unsigned id, unsigned ms)
+{
+    int i = kc_index(id);
+    if (i >= 0) s->key[i].chatter_ms = (unsigned short)ms;
+}
+
+unsigned long kt_key_chatter(const KtState *s, unsigned id)
+{
+    int i = kc_index(id);
+    if (i < 0 || !s->key[i].chatter_ms) return s->chatter_ms;
+    return s->key[i].chatter_ms;
+}
+
+unsigned kt_hung(const KtState *s, unsigned long now, unsigned long limit_ms, unsigned long *held_ms)
+{
+    int i;
+    unsigned best = 0;
+    unsigned long longest = 0;
+    for (i = 0; i < KC_INDEX_COUNT; i++) {
+        const KtKey *k = &s->key[i];
+        if ((k->state & KT_HELD) && now - k->t_down > limit_ms && now - k->t_down > longest) {
+            longest = now - k->t_down;
+            best = kc_from_index(i);
+        }
+    }
+    if (held_ms) *held_ms = longest;
+    return best;
+}
+
+const KtKey *kt_key(const KtState *s, unsigned id)
+{
+    int i = kc_index(id);
+    return i < 0 ? 0 : &s->key[i];
 }
 
 void kt_release_all(KtState *s)

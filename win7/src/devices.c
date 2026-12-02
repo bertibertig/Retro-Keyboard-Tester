@@ -161,6 +161,7 @@ void devices_refresh(void)
         if (!d->name[0]) devnode_desc(d->path, d->name, 128);
         if (!d->name[0]) lstrcpynW(d->name, dev_type_name(d->type), 128);
         d->num = ++counts[d->kind][d->type];
+        if (d->vid || d->pid) adapter_lookup(d->vid, d->pid, d->name, d->adapter, 300);
         g_ndev++;
     }
 }
@@ -204,7 +205,15 @@ void dev_long(int idx, WCHAR *buf, int n)
     const KbDevice *d;
     if (idx < 0 || idx >= g_ndev) { buf[0] = 0; return; }
     d = &g_dev[idx];
-    if (d->vid || d->pid)
+    if (d->adapter[0]) {
+        /* "PS/2→USB-Adapter: Name – note" -> "... (VID:PID) · PS/2→USB-Adapter: Name" */
+        WCHAR a[300];
+        WCHAR *dash;
+        lstrcpynW(a, d->adapter, 300);
+        if ((dash = wcsstr(a, L" – ")) != NULL) *dash = 0;
+        _snwprintf(buf, n, L"[%s #%d] %s (%04X:%04X) · %s", dev_type_name(d->type), d->num,
+                   d->name, d->vid, d->pid, a);
+    } else if (d->vid || d->pid)
         _snwprintf(buf, n, L"[%s #%d] %s (%04X:%04X)", dev_type_name(d->type), d->num,
                    d->name, d->vid, d->pid);
     else

@@ -15,6 +15,7 @@
 #define KT_TESTED   0x02
 #define KT_CHATTER  0x04
 #define KT_HADUP    0x08
+#define KT_DEFECT   0x10   /* marked defective by the user */
 
 /* kt_event() result flags */
 #define KT_EV_DOWN    0x01
@@ -28,7 +29,11 @@
 typedef struct {
     unsigned char state;
     unsigned short downs, repeats, chatters;
+    unsigned short chatter_ms;  /* per key threshold, 0 = global */
     unsigned long t_down, t_up, t_first_rep;
+    unsigned long hold_last;    /* duration of the last press in ms */
+    unsigned long hold_min;     /* shortest press in ms, 0 = none yet */
+    unsigned long hold_max;
 } KtKey;
 
 typedef struct {
@@ -50,6 +55,19 @@ int kt_event(KtState *s, unsigned id, int down, unsigned long ms, unsigned long 
 
 /* forget held keys without counting (e.g. focus lost) */
 void kt_release_all(KtState *s);
+
+/* mark/unmark a key as defective */
+void kt_set_defect(KtState *s, unsigned id, int defect);
+
+/* per key chatter threshold (0 = use the global one) */
+void kt_set_key_chatter(KtState *s, unsigned id, unsigned ms);
+unsigned long kt_key_chatter(const KtState *s, unsigned id);
+
+/* key held longer than limit_ms (stuck?): returns its id or 0, *held_ms gets the time */
+unsigned kt_hung(const KtState *s, unsigned long now, unsigned long limit_ms, unsigned long *held_ms);
+
+/* access to the per key record, 0 for untrackable ids */
+const KtKey *kt_key(const KtState *s, unsigned id);
 
 /* state flags of a key, 0 for untrackable ids */
 unsigned kt_state(const KtState *s, unsigned id);

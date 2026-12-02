@@ -3,6 +3,7 @@
 #include <commctrl.h>
 #include <uxtheme.h>
 #include <wchar.h>
+#include <shlobj.h>
 
 #define IDC_LBL_LAYOUT  100
 #define IDC_LAYOUT      101
@@ -18,6 +19,24 @@
 #define IDC_STATUS      112
 #define IDC_TAB         113
 #define IDC_MOUSE       114
+#define IDC_NEXT        115
+#define IDC_EXITKIOSK   116
+
+#define IDM_SAVE        200
+#define IDM_EXIT        201
+#define IDM_KIOSK       210
+#define IDM_BLINK       211
+#define IDM_SOUND       212
+#define IDM_LANG_AUTO   213
+#define IDM_LANG_EN     214
+#define IDM_LANG_DE     215
+#define IDM_THRESH      220     /* + index into g_thresholds */
+#define IDM_AUTODEV     235
+#define IDM_LEDTEST     236
+#define IDM_RESET       237
+#define IDM_ABOUT       250
+#define IDM_KEY_DEFECT  260
+#define IDM_KEY_THRESH  270     /* + index, 0 = global */
 
 #define IDT_LED         1
 #define IDT_REFRESH     2
@@ -67,6 +86,13 @@ static BOOL g_led_saved[3];
 static const BYTE g_led_vk[3] = { VK_NUMLOCK, VK_CAPITAL, VK_SCROLL };
 static WCHAR g_status_msg[512];
 
+static HWND g_btn_next, g_btn_exitkiosk;
+static BOOL g_kiosk;
+static WINDOWPLACEMENT g_kiosk_place;
+static unsigned g_hover_id;
+static const int g_thresholds[] = { 5, 10, 15, 20, 30, 40, 50, 80 };
+#define N_THRESH ((int)(sizeof(g_thresholds) / sizeof(g_thresholds[0])))
+
 static STICKYKEYS g_sk_saved = { sizeof(STICKYKEYS), 0 };
 static TOGGLEKEYS g_tk_saved = { sizeof(TOGGLEKEYS), 0 };
 static FILTERKEYS g_fk_saved = { sizeof(FILTERKEYS), 0, 0, 0, 0, 0 };
@@ -76,6 +102,11 @@ static unsigned long now_ms(void)
     LARGE_INTEGER t;
     QueryPerformanceCounter(&t);
     return (unsigned long)((t.QuadPart - g_qp0.QuadPart) * 1000 / g_qpf.QuadPart);
+}
+
+unsigned long app_now_ms(void)
+{
+    return now_ms();
 }
 
 /* ---- labels --------------------------------------------------------- */
@@ -144,6 +175,10 @@ void log_format(const LogEntry *e, int col, WCHAR *buf, int n)
         if (e->hook) { buf[n - 1] = 0; if ((int)(wcslen(buf) + wcslen(S(S_VIA_HOOK))) < n) lstrcatW(buf, S(S_VIA_HOOK)); }
         break;
     case 2:
+        if (e->ev & EV_INJECTED) {
+            _snwprintf(buf, n, L"%s – %s", S((e->ev & KT_EV_UP) ? S_EV_UP : S_EV_DOWN), S(S_EV_INJECTED));
+            break;
+        }
         if (e->ev & MS_EV_REVERSAL) lstrcpynW(buf, S(S_EV_REVERSAL), n);
         else if (e->ev & MS_EV_WHEEL) _snwprintf(buf, n, S(S_EV_WHEEL), e->reps);
         else if ((e->ev & KT_EV_CHATTER) && MS_IS_ID(e->id)) _snwprintf(buf, n, S(S_EV_DCLICK), e->gap);
@@ -167,6 +202,9 @@ void log_format(const LogEntry *e, int col, WCHAR *buf, int n)
         key_name(e->id, w, 128);
         lstrcpynW(buf, w, n);
         break;
+    case 7:
+        lstrcpynW(buf, e->ch, n);
+        break;
     }
     buf[n - 1] = 0;
 }
@@ -188,10 +226,38 @@ static void log_add(unsigned id, unsigned vk, int ev, int dev, int hook, unsigne
     e->ms = ms; e->id = (unsigned short)id; e->vk = (unsigned short)vk;
     e->ev = (unsigned short)ev; e->hook = (unsigned short)hook; e->dev = dev;
     e->reps = count; e->gap = gap;
+    e->ch[0] = 0;
     g_log_next = (g_log_next + 1) % LOG_MAX;
     if (g_log_count < LOG_MAX) g_log_count++;
     ListView_SetItemCountEx(g_list, g_log_count, LVSICF_NOSCROLL);
     InvalidateRect(g_list, NULL, FALSE);
+}
+
+/* WM_CHAR arrives after the raw input event of the same key press */
+void log_attach_char(WCHAR ch, int dead)
+{
+    int i;
+    for (i = 0; i < 6 && i < g_log_count; i++) {
+        LogEntry *e = (LogEntry *)log_get(i);
+        if (MS_IS_ID(e->id) || (e->ev & EV_INJECTED)) continue;
+        if (!(e->ev & (KT_EV_DOWN | KT_EV_REPEAT))) continue;
+        if (e->ch[0] || now_ms() - e->ms > 500) return;
+        switch (ch) {
+        case 8: lstrcpyW(e->ch, L"BS"); break;
+        case 9: lstrcpyW(e->ch, L"TAB"); break;
+        case 10: lstrcpyW(e->ch, L"LF"); break;
+        case 13: lstrcpyW(e->ch, L"CR"); break;
+        case 27: lstrcpyW(e->ch, L"ESC"); break;
+        case 32: lstrcpyW(e->ch, L"' '"); break;
+        default:
+            if (ch < 32) _snwprintf(e->ch, 8, L"^%c", ch + 64);
+            else { e->ch[0] = ch; e->ch[1] = 0; }
+        }
+        if (dead) lstrcatW(e->ch, L" †");
+        e->ch[7] = 0;
+        ListView_RedrawItems(g_list, i, i);
+        return;
+    }
 }
 
 /* ---- key processing ------------------------------------------------- */
@@ -212,6 +278,7 @@ static void process_key(unsigned id, int down, unsigned vk, int dev, int hook)
     if (li < 0) add_extra(id);
     ev = kt_event(&g_kt, key, down, ms, &gap);
     log_add(id, vk, ev, dev, hook, ms, gap, 1);
+    if (g_set.sound && (ev & KT_EV_DOWN)) sound_play((ev & KT_EV_CHATTER) ? 1 : 0);
     kbdview_refresh();
 }
 
@@ -220,9 +287,12 @@ static void set_status(const WCHAR *msg)
     SendMessageW(g_status, SB_SETTEXTW, 0, (LPARAM)msg);
 }
 
+static WCHAR g_hover_text[400];
+
 static void update_status(void)
 {
-    if (g_led_step >= 0) set_status(S(S_STATUS_LED));
+    if (g_hover_id && g_hover_text[0]) set_status(g_hover_text);
+    else if (g_led_step >= 0) set_status(S(S_STATUS_LED));
     else if (g_status_msg[0]) set_status(g_status_msg);
     else set_status(S(g_active ? S_STATUS_ACTIVE : S_STATUS_INACTIVE));
 }
@@ -277,6 +347,7 @@ static void on_raw_mouse(const RAWMOUSE *m, HANDLE hdev)
         if ((f & down_flag[b]) && over) {
             ev = ms_button(&g_ms, b, 1, ms, &gap);
             log_add(MS_ID_BUTTON(b), vk[b], ev, dev, 0, ms, gap, 1);
+            if (g_set.sound) sound_play((ev & KT_EV_CHATTER) ? 1 : 0);
         }
         if ((f & (down_flag[b] << 1)) && (over || (g_ms.state[b] & KT_HELD))) {
             ev = ms_button(&g_ms, b, 0, ms, &gap);
@@ -325,6 +396,15 @@ static void on_raw_input(HRAWINPUT hri)
     if (u.ri.header.dwType != RIM_TYPEKEYBOARD) return;
     kb = &u.ri.data.keyboard;
     if (!hdev && g_led_step >= 0) return;           /* our own LED test */
+    if (!hdev) {
+        /* SendInput, on-screen keyboard, AutoHotkey ...: shown, but not counted */
+        unsigned mc0 = kb->MakeCode, id0;
+        if (kb->VKey == 0xFF) return;
+        id0 = (mc0 && mc0 < 0x80) ? (((kb->Flags & RI_KEY_E0) ? 0xE000u : 0u) | mc0) : KC_VKONLY(kb->VKey);
+        log_add(id0, kb->VKey, EV_INJECTED | ((kb->Flags & RI_KEY_BREAK) ? KT_EV_UP : KT_EV_DOWN),
+                -1, 0, now_ms(), 0, 1);
+        return;
+    }
     if (g_filter && hdev != g_filter) return;
 
     mc = kb->MakeCode; fl = kb->Flags; vk = kb->VKey;
@@ -462,6 +542,114 @@ static void led_test_tick(void)
     kbdview_refresh();
 }
 
+/* ---- menus ---------------------------------------------------------- */
+
+static HMENU build_menu(void)
+{
+    HMENU bar = CreateMenu(), m, sub;
+    WCHAR t[64];
+    int i;
+
+    m = CreatePopupMenu();
+    AppendMenuW(m, MF_STRING, IDM_SAVE, S(S_MENU_SAVE));
+    AppendMenuW(m, MF_SEPARATOR, 0, NULL);
+    AppendMenuW(m, MF_STRING, IDM_EXIT, S(S_MENU_EXIT));
+    AppendMenuW(bar, MF_POPUP, (UINT_PTR)m, S(S_MENU_FILE));
+
+    m = CreatePopupMenu();
+    AppendMenuW(m, MF_STRING | (g_kiosk ? MF_CHECKED : 0), IDM_KIOSK, S(S_MENU_KIOSK));
+    AppendMenuW(m, MF_STRING | (g_set.blink ? MF_CHECKED : 0), IDM_BLINK, S(S_MENU_BLINK));
+    AppendMenuW(m, MF_STRING | (g_set.sound ? MF_CHECKED : 0), IDM_SOUND, S(S_MENU_SOUND));
+    sub = CreatePopupMenu();
+    AppendMenuW(sub, MF_STRING | (g_set.lang < 0 ? MF_CHECKED : 0), IDM_LANG_AUTO, S(S_MENU_LANG_AUTO));
+    AppendMenuW(sub, MF_STRING | (g_set.lang == 0 ? MF_CHECKED : 0), IDM_LANG_EN, L"English");
+    AppendMenuW(sub, MF_STRING | (g_set.lang == 1 ? MF_CHECKED : 0), IDM_LANG_DE, L"Deutsch");
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)sub, S(S_MENU_LANG));
+    AppendMenuW(bar, MF_POPUP, (UINT_PTR)m, S(S_MENU_VIEW));
+
+    m = CreatePopupMenu();
+    sub = CreatePopupMenu();
+    for (i = 0; i < N_THRESH; i++) {
+        _snwprintf(t, 64, L"%d ms", g_thresholds[i]);
+        t[63] = 0;
+        AppendMenuW(sub, MF_STRING | (g_set.chatter_ms == g_thresholds[i] ? MF_CHECKED : 0), IDM_THRESH + i, t);
+    }
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)sub, S(S_MENU_THRESH));
+    AppendMenuW(m, MF_STRING | (g_set.autodev ? MF_CHECKED : 0), IDM_AUTODEV, S(S_MENU_AUTODEV));
+    AppendMenuW(m, MF_SEPARATOR, 0, NULL);
+    AppendMenuW(m, MF_STRING, IDM_LEDTEST, S(S_LEDTEST));
+    AppendMenuW(m, MF_STRING, IDM_RESET, S(S_RESET));
+    AppendMenuW(bar, MF_POPUP, (UINT_PTR)m, S(S_MENU_TEST));
+
+    m = CreatePopupMenu();
+    AppendMenuW(m, MF_STRING, IDM_ABOUT, S(S_MENU_ABOUT));
+    AppendMenuW(bar, MF_POPUP, (UINT_PTR)m, S(S_MENU_HELP));
+    return bar;
+}
+
+static void update_menu(void)
+{
+    HMENU old = GetMenu(g_hwnd);
+    SetMenu(g_hwnd, g_kiosk ? NULL : build_menu());
+    if (old) DestroyMenu(old);
+}
+
+static void key_info_text(unsigned id, WCHAR *buf, int n)
+{
+    WCHAR name[64];
+    const KtKey *k = kt_key(&g_kt, id);
+    key_name(id, name, 64);
+    _snwprintf(buf, n, S(S_KEY_INFO), name, k ? k->downs : 0, k ? k->hold_last : 0UL,
+               k ? k->hold_min : 0UL, k ? k->hold_max : 0UL, k ? k->chatters : 0,
+               kt_key_chatter(&g_kt, id));
+    buf[n - 1] = 0;
+}
+
+void key_hover(unsigned id)
+{
+    if (id == g_hover_id) return;
+    g_hover_id = id;
+    if (id) key_info_text(id, g_hover_text, 400);
+    else g_hover_text[0] = 0;
+    update_status();
+}
+
+void key_context_menu(unsigned id, int sx, int sy)
+{
+    HMENU m = CreatePopupMenu(), sub = CreatePopupMenu();
+    WCHAR info[400], t[64];
+    const KtKey *k = kt_key(&g_kt, id);
+    unsigned own = k ? k->chatter_ms : 0;
+    int i, cmd;
+
+    key_info_text(id, info, 400);
+    AppendMenuW(m, MF_STRING | MF_GRAYED, 0, info);
+    AppendMenuW(m, MF_SEPARATOR, 0, NULL);
+    AppendMenuW(m, MF_STRING | ((kt_state(&g_kt, id) & KT_DEFECT) ? MF_CHECKED : 0), IDM_KEY_DEFECT, S(S_KEY_DEFECT));
+    _snwprintf(t, 64, S(S_THRESH_GLOBAL), g_kt.chatter_ms);
+    t[63] = 0;
+    AppendMenuW(sub, MF_STRING | (own == 0 ? MF_CHECKED : 0), IDM_KEY_THRESH, t);
+    for (i = 0; i < N_THRESH; i++) {
+        _snwprintf(t, 64, L"%d ms", g_thresholds[i]);
+        t[63] = 0;
+        AppendMenuW(sub, MF_STRING | (own == (unsigned)g_thresholds[i] ? MF_CHECKED : 0), IDM_KEY_THRESH + 1 + i, t);
+    }
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)sub, S(S_KEY_THRESH));
+    if (!k) { EnableMenuItem(m, IDM_KEY_DEFECT, MF_GRAYED); EnableMenuItem(m, 3, MF_BYPOSITION | MF_GRAYED); }
+
+    cmd = (int)TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, sx, sy, 0, g_hwnd, NULL);
+    DestroyMenu(m);
+    if (cmd == IDM_KEY_DEFECT)
+        kt_set_defect(&g_kt, id, !(kt_state(&g_kt, id) & KT_DEFECT));
+    else if (cmd == IDM_KEY_THRESH)
+        kt_set_key_chatter(&g_kt, id, 0);
+    else if (cmd > IDM_KEY_THRESH && cmd <= IDM_KEY_THRESH + N_THRESH)
+        kt_set_key_chatter(&g_kt, id, (unsigned)g_thresholds[cmd - IDM_KEY_THRESH - 1]);
+    g_hover_id = 0;
+    key_hover(id);
+    kbdview_refresh();
+}
+
 /* ---- controls ------------------------------------------------------- */
 
 static void fill_layout_combo(void)
@@ -513,13 +701,14 @@ static void set_mode(int mode)
 
 static void set_list_columns(BOOL create)
 {
-    static const int widths[7] = { 70, 100, 280, 80, 110, 40, 150 };
+    static const int widths[8] = { 70, 100, 260, 80, 110, 40, 140, 60 };
     int i;
     LVCOLUMNW c;
     ZeroMemory(&c, sizeof(c));
     c.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM;
-    for (i = 0; i < 7; i++) {
-        c.pszText = (LPWSTR)S(S_COL_TIME + i);
+    for (i = 0; i < 8; i++) {
+        c.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM;
+        c.pszText = (LPWSTR)S(i < 7 ? S_COL_TIME + i : S_COL_CHAR);
         c.cx = SC(widths[i]);
         c.iSubItem = i;
         if (create) ListView_InsertColumn(g_list, i, &c);
@@ -537,6 +726,9 @@ static void apply_texts(void)
     SetWindowTextW(g_btn_reset, S(S_RESET));
     SetWindowTextW(g_btn_report, S(S_REPORT));
     SetWindowTextW(g_btn_lang, S(S_LANGBTN));
+    SetWindowTextW(g_btn_next, S(S_NEXT));
+    SetWindowTextW(g_btn_exitkiosk, S(S_EXITKIOSK));
+    update_menu();
     {
         TCITEMW ti;
         ti.mask = TCIF_TEXT;
@@ -572,7 +764,8 @@ static void relayout(void)
 {
     RECT rc, sr;
     int m = SC(8), h = SC(25), x, y, w, cw, ch, sbh, kh, lh;
-    int wl, wd, wc, wb1, wb2, wb3, wb4, combo_dev;
+    int wl, wd, wc, combo_dev, wr = 0, i, nr;
+    HWND right[5];
     HDWP dw;
 
     GetClientRect(g_hwnd, &rc);
@@ -584,11 +777,12 @@ static void relayout(void)
     wl = text_width(g_lbl_layout) + SC(6);
     wd = text_width(g_lbl_device) + SC(6);
     wc = text_width(g_chk_capture) + SC(24);
-    wb1 = text_width(g_btn_led) + SC(24);
-    wb2 = text_width(g_btn_reset) + SC(24);
-    wb3 = text_width(g_btn_report) + SC(24);
-    wb4 = text_width(g_btn_lang) + SC(24);
-    combo_dev = cw - (m + wl + SC(250) + m * 2 + wd + m * 2 + wc + wb1 + wb2 + wb3 + wb4 + m * 5);
+    nr = 0;
+    if (g_kiosk) { right[nr++] = g_btn_exitkiosk; right[nr++] = g_btn_next; }
+    else right[nr++] = g_btn_lang;
+    right[nr++] = g_btn_report; right[nr++] = g_btn_reset; right[nr++] = g_btn_led;
+    for (i = 0; i < nr; i++) wr += text_width(right[i]) + SC(24) + m;
+    combo_dev = cw - (m + wl + SC(250) + m * 2 + wd + m * 2 + wc + wr + m);
     if (combo_dev < SC(160)) combo_dev = SC(160);
 
     dw = BeginDeferWindowPos(18);
@@ -598,11 +792,13 @@ static void relayout(void)
     dw = DeferWindowPos(dw, g_lbl_device, NULL, x, y + SC(4), wd, h, SWP_NOZORDER); x += wd;
     dw = DeferWindowPos(dw, g_cb_device, NULL, x, y, combo_dev, SC(300), SWP_NOZORDER); x += combo_dev + m * 2;
     dw = DeferWindowPos(dw, g_chk_capture, NULL, x, y, wc, h, SWP_NOZORDER);
-    x = cw - m - wb4;
-    dw = DeferWindowPos(dw, g_btn_lang, NULL, x, y, wb4, h, SWP_NOZORDER); x -= wb3 + m;
-    dw = DeferWindowPos(dw, g_btn_report, NULL, x, y, wb3, h, SWP_NOZORDER); x -= wb2 + m;
-    dw = DeferWindowPos(dw, g_btn_reset, NULL, x, y, wb2, h, SWP_NOZORDER); x -= wb1 + m;
-    dw = DeferWindowPos(dw, g_btn_led, NULL, x, y, wb1, h, SWP_NOZORDER);
+    x = cw - m;
+    for (i = 0; i < nr; i++) {
+        int bw = text_width(right[i]) + SC(24);
+        x -= bw;
+        dw = DeferWindowPos(dw, right[i], NULL, x, y, bw, h, SWP_NOZORDER);
+        x -= m;
+    }
 
     y = m + h + m;
     {
@@ -640,13 +836,41 @@ static void choose_defaults(void)
     LANGID kb = LOWORD((DWORD_PTR)GetKeyboardLayout(0));
     const char *code;
     int i;
-    g_lang_de = PRIMARYLANGID(ui) == LANG_GERMAN;
+    g_lang_de = g_set.lang >= 0 ? g_set.lang : PRIMARYLANGID(ui) == LANG_GERMAN;
     if (PRIMARYLANGID(kb) == LANG_GERMAN) code = "de-iso105";
     else if (PRIMARYLANGID(kb) == LANG_ENGLISH)
         code = SUBLANGID(kb) == SUBLANG_ENGLISH_UK ? "uk-iso105" : "us-ansi104";
     else code = g_lang_de ? "de-iso105" : "us-ansi104";
+    if (g_set.layout[0] && layout_by_code(g_set.layout) >= 0) code = g_set.layout;
     i = layout_by_code(code);
     g_layout = &rkt_layouts[i < 0 ? 0 : i];
+}
+
+static void set_kiosk(BOOL on)
+{
+    if (on == g_kiosk) return;
+    g_kiosk = on;
+    if (on) {
+        MONITORINFO mi;
+        mi.cbSize = sizeof(mi);
+        g_kiosk_place.length = sizeof(g_kiosk_place);
+        GetWindowPlacement(g_hwnd, &g_kiosk_place);
+        GetMonitorInfoW(MonitorFromWindow(g_hwnd, MONITOR_DEFAULTTONEAREST), &mi);
+        update_menu();
+        SetWindowLongW(g_hwnd, GWL_STYLE, WS_POPUP | WS_VISIBLE | WS_CLIPCHILDREN);
+        SetWindowPos(g_hwnd, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top,
+                     mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top,
+                     SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+    } else {
+        SetWindowLongW(g_hwnd, GWL_STYLE, WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_CLIPCHILDREN);
+        update_menu();
+        SetWindowPlacement(g_hwnd, &g_kiosk_place);
+        SetWindowPos(g_hwnd, NULL, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER);
+    }
+    ShowWindow(g_btn_next, on ? SW_SHOW : SW_HIDE);
+    ShowWindow(g_btn_exitkiosk, on ? SW_SHOW : SW_HIDE);
+    ShowWindow(g_btn_lang, on ? SW_HIDE : SW_SHOW);
+    relayout();
 }
 
 static void reset_test(void)
@@ -662,6 +886,30 @@ static void reset_test(void)
     update_status();
     kbdview_refresh();
     mouseview_refresh();
+}
+
+/* workshop mode: save the report of this keyboard and start over */
+static void kiosk_next(void)
+{
+    WCHAR dir[MAX_PATH], path[MAX_PATH];
+    SYSTEMTIME st;
+    BOOL ok = FALSE;
+    if (g_log_count > 0) {
+        if (SHGetFolderPathW(NULL, CSIDL_PERSONAL, NULL, 0, dir) != S_OK) GetTempPathW(MAX_PATH, dir);
+        lstrcatW(dir, L"\\RetroKeyboardTester");
+        CreateDirectoryW(dir, NULL);
+        GetLocalTime(&st);
+        _snwprintf(path, MAX_PATH, L"%s\\keyboard-%04u%02u%02u-%02u%02u%02u.txt", dir,
+                   st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+        path[MAX_PATH - 1] = 0;
+        ok = report_write(path);
+    }
+    reset_test();
+    if (ok) {
+        _snwprintf(g_status_msg, 512, S(S_KIOSK_SAVED), path);
+        g_status_msg[511] = 0;
+    }
+    update_status();
 }
 
 static void register_raw(void)
@@ -705,7 +953,8 @@ static LRESULT on_notify(NMHDR *nh)
         if (cd->nmcd.dwDrawStage == CDDS_ITEMPREPAINT) {
             const LogEntry *e = log_get((int)cd->nmcd.dwItemSpec);
             if (e) {
-                if (e->ev & KT_EV_CHATTER) cd->clrText = RGB(197, 15, 31);
+                if (e->ev & EV_INJECTED) cd->clrText = RGB(150, 150, 170);
+                else if (e->ev & KT_EV_CHATTER) cd->clrText = RGB(197, 15, 31);
                 else if (e->ev & KT_EV_STRAY) cd->clrText = RGB(202, 80, 16);
                 else if (e->ev & KT_EV_REPEAT) cd->clrText = RGB(128, 128, 128);
                 else if (e->ev & KT_EV_UP) cd->clrText = RGB(90, 90, 90);
@@ -742,7 +991,12 @@ static void on_create(HWND hwnd)
     g_btn_reset = mkctl(L"BUTTON", BS_PUSHBUTTON | WS_TABSTOP, IDC_RESET);
     g_btn_report = mkctl(L"BUTTON", BS_PUSHBUTTON | WS_TABSTOP, IDC_REPORT);
     g_btn_lang = mkctl(L"BUTTON", BS_PUSHBUTTON | WS_TABSTOP, IDC_LANG);
-    SendMessageW(g_chk_capture, BM_SETCHECK, BST_CHECKED, 0);
+    g_btn_next = mkctl(L"BUTTON", BS_PUSHBUTTON | WS_TABSTOP, IDC_NEXT);
+    g_btn_exitkiosk = mkctl(L"BUTTON", BS_PUSHBUTTON | WS_TABSTOP, IDC_EXITKIOSK);
+    ShowWindow(g_btn_next, SW_HIDE);
+    ShowWindow(g_btn_exitkiosk, SW_HIDE);
+    g_capture = g_set.capture != 0;
+    SendMessageW(g_chk_capture, BM_SETCHECK, g_capture ? BST_CHECKED : BST_UNCHECKED, 0);
 
     g_tab = CreateWindowExW(0, WC_TABCONTROLW, L"", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
                             0, 0, 10, 10, hwnd, (HMENU)IDC_TAB, g_inst, NULL);
@@ -818,10 +1072,25 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         on_raw_input((HRAWINPUT)lp);
         return DefWindowProcW(hwnd, msg, wp, lp);
 
-    case WM_INPUT_DEVICE_CHANGE:
+    case WM_INPUT_DEVICE_CHANGE: {
+        HANDLE h = (HANDLE)lp;
+        BOOL known = devices_find(h) >= 0;
         devices_refresh();
+        if (wp == 1 /* GIDC_ARRIVAL */ && !known && g_set.autodev) {
+            int d = devices_find(h);
+            if (d >= 0 && g_dev[d].type != DEV_VIRTUAL && g_dev[d].type != DEV_RDP) {
+                WCHAR w[256];
+                if (g_dev[d].kind) g_filter_m = h; else g_filter = h;
+                if (g_dev[d].kind == g_mode) reset_test();
+                dev_long(d, w, 256);
+                _snwprintf(g_status_msg, 512, S(S_NEWDEV), w);
+                g_status_msg[511] = 0;
+            }
+        }
         fill_device_combo();
+        update_status();
         return 0;
+    }
 
     case WM_APP_HOOKKEY: {
         unsigned id = (unsigned)wp;
@@ -834,7 +1103,10 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 
     case WM_TIMER:
         if (wp == IDT_LED) led_test_tick();
-        else if (wp == IDT_REFRESH) kbdview_refresh();
+        else if (wp == IDT_REFRESH) {
+            if (g_set.blink) kbdview_blink_tick();
+            kbdview_refresh();
+        }
         else if (wp == IDT_MOUSE) mouseview_tick(now_ms());
         return 0;
 
@@ -846,6 +1118,8 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                 if (i >= 0 && i < rkt_layout_count) {
                     g_layout = &rkt_layouts[i];
                     g_nextra = 0;
+                    lstrcpynA(g_set.layout, g_layout->code, sizeof(g_set.layout));
+                    settings_save();
                     relayout();
                     kbdview_refresh();
                     InvalidateRect(g_list, NULL, FALSE);
@@ -858,6 +1132,9 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                 int d = i > 0 ? (int)SendMessageW(g_cb_device, CB_GETITEMDATA, i, 0) : -1;
                 HANDLE h = (d >= 0 && d < g_ndev) ? g_dev[d].h : NULL;
                 if (g_mode) g_filter_m = h; else g_filter = h;
+                if (d >= 0 && d < g_ndev && g_dev[d].adapter[0]) lstrcpynW(g_status_msg, g_dev[d].adapter, 512);
+                else g_status_msg[0] = 0;
+                update_status();
                 kt_release_all(&g_kt);
                 ms_release_all(&g_ms);
                 kbdview_refresh();
@@ -865,6 +1142,8 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             return 0;
         case IDC_CAPTURE:
             g_capture = SendMessageW(g_chk_capture, BM_GETCHECK, 0, 0) == BST_CHECKED;
+            g_set.capture = g_capture;
+            settings_save();
             hook_update();
             focus_keyboard();
             return 0;
@@ -873,9 +1152,61 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             focus_keyboard();
             return 0;
         case IDC_RESET:
+            if (g_kiosk) { kiosk_next(); focus_keyboard(); return 0; }
             reset_test();
             focus_keyboard();
             return 0;
+        case IDC_NEXT:
+            kiosk_next();
+            focus_keyboard();
+            return 0;
+        case IDC_EXITKIOSK:
+            set_kiosk(FALSE);
+            focus_keyboard();
+            return 0;
+        case IDM_EXIT:
+            DestroyWindow(hwnd);
+            return 0;
+        case IDM_KIOSK:
+            set_kiosk(!g_kiosk);
+            focus_keyboard();
+            return 0;
+        case IDM_BLINK:
+            g_set.blink = !g_set.blink;
+            goto menu_changed;
+        case IDM_SOUND:
+            g_set.sound = !g_set.sound;
+            goto menu_changed;
+        case IDM_AUTODEV:
+            g_set.autodev = !g_set.autodev;
+            goto menu_changed;
+        case IDM_LANG_AUTO:
+        case IDM_LANG_EN:
+        case IDM_LANG_DE:
+            g_set.lang = LOWORD(wp) == IDM_LANG_AUTO ? -1 : LOWORD(wp) == IDM_LANG_DE;
+            g_lang_de = g_set.lang >= 0 ? g_set.lang : PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_GERMAN;
+            settings_save();
+            apply_texts();
+            relayout();
+            focus_keyboard();
+            return 0;
+        case IDM_LEDTEST:
+            if (g_mode == 0) led_test_start();
+            focus_keyboard();
+            return 0;
+        case IDM_RESET:
+            reset_test();
+            focus_keyboard();
+            return 0;
+        case IDM_ABOUT: {
+            WCHAR t[600];
+            _snwprintf(t, 600, S(S_ABOUT_TEXT), RKT_VERSION_W);
+            t[599] = 0;
+            MessageBoxW(hwnd, t, S(S_APPTITLE), MB_OK | MB_ICONINFORMATION);
+            focus_keyboard();
+            return 0;
+        }
+        case IDM_SAVE:
         case IDC_REPORT: {
             WCHAR path[MAX_PATH];
             if (report_save(hwnd, path, MAX_PATH)) {
@@ -890,12 +1221,27 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         }
         case IDC_LANG:
             g_lang_de = !g_lang_de;
+            g_set.lang = g_lang_de;
+            settings_save();
             apply_texts();
             relayout();
             focus_keyboard();
             return 0;
+        default:
+            if (LOWORD(wp) >= IDM_THRESH && LOWORD(wp) < IDM_THRESH + N_THRESH) {
+                g_set.chatter_ms = g_thresholds[LOWORD(wp) - IDM_THRESH];
+                g_kt.chatter_ms = (unsigned long)g_set.chatter_ms;
+                goto menu_changed;
+            }
+            break;
         }
         break;
+    menu_changed:
+        settings_save();
+        update_menu();
+        kbdview_refresh();
+        focus_keyboard();
+        return 0;
 
     case WM_NOTIFY:
         return on_notify((NMHDR *)lp);
@@ -906,6 +1252,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         break;
 
     case WM_DESTROY:
+        settings_save();
         if (g_hook) UnhookWindowsHookEx(g_hook);
         g_hook = NULL;
         accessibility_shortcuts(TRUE);
@@ -928,7 +1275,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show)
     g_inst = inst;
     QueryPerformanceFrequency(&g_qpf);
     QueryPerformanceCounter(&g_qp0);
-    kt_init(&g_kt, KT_DEFAULT_CHATTER_MS);
+    settings_load();
+    kt_init(&g_kt, (unsigned long)g_set.chatter_ms);
     ms_init(&g_ms);
 
     SystemParametersInfoW(SPI_GETSTICKYKEYS, sizeof(STICKYKEYS), &g_sk_saved, 0);
