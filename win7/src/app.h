@@ -14,6 +14,7 @@
 #include "keycodes.h"
 #include "layouts.h"
 #include "kbtest.h"
+#include "mstest.h"
 
 #define RKT_VERSION_W L"0.1.0"
 
@@ -31,6 +32,11 @@ enum {
     S_REPORT_SAVED, S_REPORT_FAILED, S_REPORT_FILTER,
     S_RPT_TITLE, S_RPT_DATE, S_RPT_OS, S_RPT_LAYOUT, S_RPT_DEVICES, S_RPT_SUMMARY,
     S_RPT_UNTESTED, S_RPT_CHATTERKEYS, S_RPT_LOG, S_RPT_NONE,
+    S_TAB_KBD, S_TAB_MOUSE, S_ALLMICE, S_MOUSE,
+    S_MB_LEFT, S_MB_RIGHT, S_MB_MIDDLE, S_MB_X1, S_MB_X2,
+    S_MW_UP, S_MW_DOWN, S_MW_LEFT, S_MW_RIGHT,
+    S_EV_WHEEL, S_EV_REVERSAL, S_EV_DCLICK,
+    S_M_CLICKS, S_M_CHATTER, S_M_WHEEL, S_M_REVERSALS, S_M_RATE, S_M_MOVE, S_M_HINT, S_M_TRAIL,
     S_COUNT
 };
 extern int g_lang_de;
@@ -44,6 +50,7 @@ enum { DEV_UNKNOWN, DEV_USB, DEV_PS2, DEV_BT, DEV_HID, DEV_RDP, DEV_VIRTUAL };
 
 typedef struct {
     HANDLE h;
+    int kind;               /* 0 keyboard, 1 mouse */
     int type;
     int num;                /* running number per type, 1-based */
     unsigned short vid, pid;
@@ -66,7 +73,7 @@ typedef struct {
     unsigned long ms;
     unsigned short id;
     unsigned short vk;
-    unsigned short ev;      /* KT_EV_* */
+    unsigned short ev;      /* KT_EV_*, MS_EV_* */
     unsigned short hook;    /* captured by the low level hook */
     int dev;                /* device index, -1 unknown/injected */
     unsigned long reps;     /* collapsed repeats */
@@ -82,6 +89,7 @@ void log_format(const LogEntry *e, int col, WCHAR *buf, int n);
 
 /* ---- tester state (main.c) ------------------------------------------ */
 extern KtState g_kt;
+extern MsState g_ms;
 extern const LayoutDef *g_layout;
 extern HFONT g_font;
 extern int g_dpi;
@@ -99,6 +107,19 @@ HWND kbdview_create(HWND parent, int id);
 int kbdview_preferred_height(int width);
 void kbdview_refresh(void);
 void kbdview_fonts_changed(void);
+
+/* ---- mouseview.c ---------------------------------------------------- */
+HWND mouseview_create(HWND parent, int id);
+void mouseview_clear(void);
+void mouseview_moved(void);
+void mouseview_wheel(int dir, BOOL reversal, unsigned long ms);
+void mouseview_tick(unsigned long now);
+void mouseview_refresh(void);
+void mouse_cursor_move(int x, int y);       /* main.c */
+
+/* ---- kbdview.c helpers used by the mouse view ------------------------ */
+COLORREF kbdview_accent(void);
+void kbdview_state_colors(unsigned st, COLORREF *fill, COLORREF *edge, COLORREF *text);
 
 /* ---- report.c ------------------------------------------------------- */
 BOOL report_save(HWND owner, WCHAR *saved_path, int n);

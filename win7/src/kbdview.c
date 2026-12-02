@@ -141,6 +141,16 @@ static void key_colors(unsigned st, COLORREF *fill, COLORREF *edge, COLORREF *te
     }
 }
 
+COLORREF kbdview_accent(void)
+{
+    return s_accent;
+}
+
+void kbdview_state_colors(unsigned st, COLORREF *fill, COLORREF *edge, COLORREF *text)
+{
+    key_colors(st, fill, edge, text);
+}
+
 static void draw_label(HDC dc, const RECT *r, const WCHAR *label, COLORREF color)
 {
     RECT tr = *r, calc;
@@ -438,6 +448,7 @@ static LRESULT CALLBACK kbd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     /* swallow all keyboard messages: no menu activation, no Alt+F4, no beeps */
     case WM_KEYDOWN: case WM_KEYUP: case WM_SYSKEYDOWN: case WM_SYSKEYUP:
     case WM_CHAR: case WM_SYSCHAR: case WM_DEADCHAR: case WM_SYSDEADCHAR:
+    case WM_MOUSEWHEEL:
         return 0;
     }
     return DefWindowProcW(hwnd, msg, wp, lp);

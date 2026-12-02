@@ -113,6 +113,20 @@ static void build(Buf *b)
         put(b, L"\r\n");
     }
 
+    if (g_ms.moves || g_ms.presses[0] || g_ms.presses[1]) {
+        static const WCHAR *bn[MS_BUTTONS] = { L"L", L"R", L"M", L"X1", L"X2" };
+        heading(b, S(S_MOUSE));
+        put(b, S(S_M_CLICKS));
+        for (i = 0; i < MS_BUTTONS; i++)
+            putf(b, L" %s %lu%s", bn[i], g_ms.presses[i], g_ms.chatters[i] ? L" (!)" : L"");
+        put(b, L"\r\n");
+        putf(b, S(S_M_CHATTER), g_ms.chatter_events); put(b, L"\r\n");
+        putf(b, S(S_M_WHEEL), g_ms.wheel[0], g_ms.wheel[1], g_ms.wheel[2], g_ms.wheel[3]); put(b, L"\r\n");
+        putf(b, S(S_M_REVERSALS), g_ms.reversals); put(b, L"\r\n");
+        putf(b, S(S_M_RATE), g_ms.rate_hz, g_ms.rate_max); put(b, L"\r\n");
+        putf(b, S(S_M_MOVE), g_ms.sum_x, g_ms.sum_y, g_ms.dist); put(b, L"\r\n");
+    }
+
     heading(b, S(S_RPT_LOG));
     for (i = g_log_count - 1; i >= 0; i--) {
         const LogEntry *e = log_get(i);

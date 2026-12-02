@@ -43,6 +43,20 @@ dos/         DOS: Textmodus, eigener INT-09h-Handler, 8042-Befehle
 tools/       Build-/Testskripte (Wine, DOSBox, QEMU)
 ```
 
+## Maus-Tester (in allen Ären)
+
+Zweiter Reiter neben der Tastatur. Der Kern `common/mstest.c` ist plattformunabhängig.
+
+| Ära | Eingabe | Erkennung |
+|---|---|---|
+| Win7–10 / XP | Raw Input (Maus): Tasten 1–5, Rad, Neige-Rad, relative Counts | USB/PS/2/Bluetooth über den Gerätepfad, Abfragerate in Hz |
+| Win9x | `WM_*BUTTON*`, `WM_MOUSEWHEEL` (98), Zeigerbewegung | nur Treiber aus der Registry |
+| DOS | INT 33h (Maustreiber) **oder** direkt: PS/2-Maus über 8042 (Port 64h `D4`), serielle Maus (COM1/2, Microsoft/Mouse-Systems-Protokoll) | Maus-ID (`F2`: 00 Standard, 03 IntelliMouse mit Rad, 04 5-Tasten), Sample-Rate setzen/lesen (`F3`), Auflösung (`E8`) |
+
+Tests: Klicks pro Taste, Doppelklick-Fehler (< 40 ms), Rad-Rücksprünge, Abfragerate,
+Bewegungsspur. Später: DPI-Messung („Maus 10 cm am Lineal entlang“), Winkelkorrektur und
+Beschleunigung prüfen, Sensor-Aussetzer (Sprünge) erkennen.
+
 ## Die Programme pro Ära
 
 ### 1. Windows 7–10 (`win7/`) – **in Arbeit**

@@ -9,8 +9,8 @@ CFLAGS  = -std=c99 -Os -Wall -Wextra -Wno-unused-parameter -municode \
 LDFLAGS = -mwindows -municode -s -static-libgcc
 LIBS    = -lcomctl32 -lcomdlg32 -luxtheme -lgdi32 -luser32 -lkernel32
 
-SRC = src/main.c src/kbdview.c src/devices.c src/strings.c src/report.c \
-      $(COMMON)/keycodes.c $(COMMON)/layouts.c $(COMMON)/kbtest.c
+SRC = src/main.c src/kbdview.c src/devices.c src/strings.c src/report.c src/mouseview.c \
+      $(COMMON)/keycodes.c $(COMMON)/layouts.c $(COMMON)/kbtest.c $(COMMON)/mstest.c
 OBJ = $(patsubst %.c,build/%.o,$(notdir $(SRC))) build/app.res.o
 OUT = build/RKT7.exe
 

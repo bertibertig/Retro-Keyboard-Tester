@@ -137,16 +137,17 @@ void devices_refresh(void)
 {
     RAWINPUTDEVICELIST list[64];
     UINT n = 64, i;
-    int counts[8] = {0};
+    int counts[2][8] = {{0}};
     load_apis();
     g_ndev = 0;
     if (GetRawInputDeviceList(list, &n, sizeof(RAWINPUTDEVICELIST)) == (UINT)-1) return;
     for (i = 0; i < n && g_ndev < MAX_DEVICES; i++) {
         KbDevice *d;
         UINT len;
-        if (list[i].dwType != RIM_TYPEKEYBOARD) continue;
+        if (list[i].dwType != RIM_TYPEKEYBOARD && list[i].dwType != RIM_TYPEMOUSE) continue;
         d = &g_dev[g_ndev];
         ZeroMemory(d, sizeof(*d));
+        d->kind = list[i].dwType == RIM_TYPEMOUSE;
         d->h = list[i].hDevice;
         len = 260;
         if (GetRawInputDeviceInfoW(d->h, RIDI_DEVICENAME, d->path, &len) == (UINT)-1) d->path[0] = 0;
@@ -155,11 +156,11 @@ void devices_refresh(void)
         d->name[0] = 0;
         if (d->type == DEV_USB || d->type == DEV_BT || d->type == DEV_HID)
             hid_product(d->path, d->name, 128);
-        if (!d->name[0] && d->type == DEV_PS2)
+        if (!d->name[0] && d->type == DEV_PS2 && !d->kind)
             lstrcpynW(d->name, S(S_PS2_NAME), 128);
         if (!d->name[0]) devnode_desc(d->path, d->name, 128);
         if (!d->name[0]) lstrcpynW(d->name, dev_type_name(d->type), 128);
-        d->num = ++counts[d->type];
+        d->num = ++counts[d->kind][d->type];
         g_ndev++;
     }
 }
@@ -191,7 +192,10 @@ void dev_short(int idx, WCHAR *buf, int n)
         lstrcpynW(buf, S(S_DEV_INJECTED), n);
         return;
     }
-    _snwprintf(buf, n, L"%s #%d", dev_type_name(g_dev[idx].type), g_dev[idx].num);
+    if (g_dev[idx].kind)
+        _snwprintf(buf, n, L"%s %s #%d", S(S_MOUSE), dev_type_name(g_dev[idx].type), g_dev[idx].num);
+    else
+        _snwprintf(buf, n, L"%s #%d", dev_type_name(g_dev[idx].type), g_dev[idx].num);
     buf[n - 1] = 0;
 }
 
