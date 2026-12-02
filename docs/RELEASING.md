@@ -4,7 +4,7 @@
    `win7/res/app.manifest` anheben.
 2. Release-Notes in `docs/release-notes/<version>.md` (Aufbau wie die vorigen).
 3. Paket bauen: `tools/package.sh <version>` → `dist/RetroKeyboardTester-<version>-win7-10.zip`
-   + `.sha256`. Inhalt: nur `RKT7.exe` und `LIESMICH.txt`.
+   + `.sha256`. Inhalt: `RKT7.exe`, `LIESMICH.txt` und `layouts\` (Beispiel-Layoutdateien).
 4. Prüfen: `i686-w64-mingw32-objdump -p win7/build/RKT7.exe | grep 'DLL Name'` –
    nur System-DLLs (kein libgcc/libwinpthread).
 5. Test: `tools/wine-test.sh` und `tools/wine-mouse-test.sh`, Screenshots ansehen.

@@ -17,7 +17,7 @@
 #include "mstest.h"
 #include "scanrate.h"
 
-#define RKT_VERSION_W L"0.1.0"
+#define RKT_VERSION_W L"0.2.0"
 
 /* ---- strings.c ------------------------------------------------------ */
 enum {
