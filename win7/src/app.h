@@ -15,6 +15,7 @@
 #include "layouts.h"
 #include "kbtest.h"
 #include "mstest.h"
+#include "scanrate.h"
 
 #define RKT_VERSION_W L"0.1.0"
 
@@ -38,6 +39,7 @@ enum {
     S_EV_WHEEL, S_EV_REVERSAL, S_EV_DCLICK,
     S_M_CLICKS, S_M_CHATTER, S_M_WHEEL, S_M_REVERSALS, S_M_RATE, S_M_MOVE, S_M_HINT, S_M_TRAIL,
     S_MENU_FILE, S_MENU_SAVE, S_MENU_EXIT, S_MENU_VIEW, S_MENU_KIOSK, S_MENU_BLINK, S_MENU_SOUND, S_MENU_LANG, S_MENU_TEST, S_MENU_THRESH, S_MENU_AUTODEV, S_MENU_HELP, S_MENU_ABOUT, S_ABOUT_TEXT, S_KEY_INFO, S_KEY_DEFECT, S_KEY_THRESH, S_THRESH_GLOBAL, S_HUNG, S_DEFECTS, S_LEG_DEFECT, S_EV_INJECTED, S_COL_CHAR, S_NEWDEV, S_NEXT, S_EXITKIOSK, S_KIOSK_SAVED, S_RPT_DEFECTS, S_RPT_HOLD, S_MENU_LANG_AUTO, S_MOUSE_INFO,
+    S_MENU_GUIDED, S_MENU_ROLLOVER,
     S_COUNT
 };
 extern int g_lang_de;
@@ -152,6 +154,37 @@ void key_context_menu(unsigned id, int sx, int sy);
 void key_hover(unsigned id);
 void log_attach_char(WCHAR ch, int dead);
 unsigned long app_now_ms(void);
+
+/* ---- wizard.c ------------------------------------------------------- */
+enum { WZ_NONE, WZ_ROLLOVER, WZ_GUIDED };
+typedef struct {
+    WCHAR title[120];
+    WCHAR text[300];
+    const WCHAR *btn[3];
+    int nbtn;
+    int tone;               /* 0 neutral, 1 passed, 2 failed */
+} WzBanner;
+extern SrState g_sr;
+int wizard_active(void);
+void wizard_start(int kind);
+void wizard_cancel(void);
+void wizard_clear(void);                    /* forget all results (reset) */
+void wizard_key(unsigned key, int ev);
+void wizard_tick(void);
+int wizard_highlight(unsigned id);
+BOOL wizard_banner(WzBanner *b);
+void wizard_button(int i);
+void wizard_scanrate_text(WCHAR *buf, int n, int ps2);
+void wizard_report_text(WCHAR *buf, int n);
+int wizard_verdict(void);
+
+/* main.c services for the wizard */
+void app_led_test(void);
+BOOL app_led_running(void);
+void app_relayout(void);
+void app_save_report(void);
+int app_scan_dev_ps2(void);
+void app_paint_done(void);                 /* 1 if the scan rate device is PS/2 */
 
 /* ---- report.c ------------------------------------------------------- */
 BOOL report_save(HWND owner, WCHAR *saved_path, int n);

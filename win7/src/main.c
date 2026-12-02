@@ -34,6 +34,8 @@
 #define IDM_AUTODEV     235
 #define IDM_LEDTEST     236
 #define IDM_RESET       237
+#define IDM_ROLLOVER    238
+#define IDM_GUIDED      239
 #define IDM_ABOUT       250
 #define IDM_KEY_DEFECT  260
 #define IDM_KEY_THRESH  270     /* + index, 0 = global */
@@ -107,6 +109,23 @@ static unsigned long now_ms(void)
 unsigned long app_now_ms(void)
 {
     return now_ms();
+}
+
+static unsigned long now_us(void)
+{
+    LARGE_INTEGER t;
+    QueryPerformanceCounter(&t);
+    return (unsigned long)((t.QuadPart - g_qp0.QuadPart) * 1000000 / g_qpf.QuadPart);
+}
+
+/* scan rate: the next gap is unreliable if input piled up meanwhile */
+static BOOL g_sr_doubt;
+static int g_sr_dev = -1;
+static unsigned long g_paint_end_us;
+
+void app_paint_done(void)
+{
+    g_paint_end_us = now_us();
 }
 
 /* ---- labels --------------------------------------------------------- */
@@ -269,7 +288,7 @@ static void add_extra(unsigned id)
     if (g_nextra < MAX_EXTRA) g_extra[g_nextra++] = (unsigned short)id;
 }
 
-static void process_key(unsigned id, int down, unsigned vk, int dev, int hook)
+static int process_key(unsigned id, int down, unsigned vk, int dev, int hook)
 {
     unsigned long ms = now_ms(), gap;
     int li = layout_find(g_layout, id);
@@ -279,7 +298,9 @@ static void process_key(unsigned id, int down, unsigned vk, int dev, int hook)
     ev = kt_event(&g_kt, key, down, ms, &gap);
     log_add(id, vk, ev, dev, hook, ms, gap, 1);
     if (g_set.sound && (ev & KT_EV_DOWN)) sound_play((ev & KT_EV_CHATTER) ? 1 : 0);
+    if (!(ev & KT_EV_REPEAT)) wizard_key(key, ev);
     kbdview_refresh();
+    return ev;
 }
 
 static void set_status(const WCHAR *msg)
@@ -395,7 +416,8 @@ static void on_raw_input(HRAWINPUT hri)
     }
     if (u.ri.header.dwType != RIM_TYPEKEYBOARD) return;
     kb = &u.ri.data.keyboard;
-    if (!hdev && g_led_step >= 0) return;           /* our own LED test */
+    if (g_led_step >= 0 && (!hdev || kb->VKey == VK_NUMLOCK || kb->VKey == VK_CAPITAL || kb->VKey == VK_SCROLL))
+        return;                                     /* our own LED test (Wine reports a device) */
     if (!hdev) {
         /* SendInput, on-screen keyboard, AutoHotkey ...: shown, but not counted */
         unsigned mc0 = kb->MakeCode, id0;
@@ -429,7 +451,17 @@ static void on_raw_input(HRAWINPUT hri)
         g_hook_ms[idx] = 0;
         return;
     }
-    process_key(id, down, vk, dev, 0);
+    {
+        unsigned long us = now_us();
+        int ev = process_key(id, down, vk, dev, 0);
+        if (!(ev & KT_EV_REPEAT)) {
+            /* delayed by painting? then this gap is too long and the next one too short */
+            BOOL late = us - g_paint_end_us < 300;
+            if (dev != g_sr_dev) { sr_reset(&g_sr); g_sr_dev = dev; }
+            sr_add(&g_sr, (unsigned long)dev, us, !g_sr_doubt && !late);
+            g_sr_doubt = late || (HIWORD(GetQueueStatus(QS_RAWINPUT)) & QS_RAWINPUT) != 0;
+        }
+    }
 }
 
 /* Low level hook: swallows keys that Windows would otherwise act upon */
@@ -542,6 +574,16 @@ static void led_test_tick(void)
     kbdview_refresh();
 }
 
+/* ---- services for the wizard ----------------------------------------- */
+
+static void relayout(void);
+
+void app_led_test(void) { led_test_start(); }
+BOOL app_led_running(void) { return g_led_step >= 0; }
+void app_relayout(void) { relayout(); }
+void app_save_report(void) { PostMessageW(g_hwnd, WM_COMMAND, IDC_REPORT, 0); }
+int app_scan_dev_ps2(void) { return g_sr_dev >= 0 && g_sr_dev < g_ndev && g_dev[g_sr_dev].type == DEV_PS2; }
+
 /* ---- menus ---------------------------------------------------------- */
 
 static HMENU build_menu(void)
@@ -577,6 +619,8 @@ static HMENU build_menu(void)
     AppendMenuW(m, MF_POPUP, (UINT_PTR)sub, S(S_MENU_THRESH));
     AppendMenuW(m, MF_STRING | (g_set.autodev ? MF_CHECKED : 0), IDM_AUTODEV, S(S_MENU_AUTODEV));
     AppendMenuW(m, MF_SEPARATOR, 0, NULL);
+    AppendMenuW(m, MF_STRING, IDM_GUIDED, S(S_MENU_GUIDED));
+    AppendMenuW(m, MF_STRING, IDM_ROLLOVER, S(S_MENU_ROLLOVER));
     AppendMenuW(m, MF_STRING, IDM_LEDTEST, S(S_LEDTEST));
     AppendMenuW(m, MF_STRING, IDM_RESET, S(S_RESET));
     AppendMenuW(bar, MF_POPUP, (UINT_PTR)m, S(S_MENU_TEST));
@@ -880,6 +924,7 @@ static void reset_test(void)
     mouseview_clear();
     g_nextra = 0;
     g_log_count = g_log_next = 0;
+    wizard_clear();
     ZeroMemory(g_hook_ms, sizeof(g_hook_ms));
     ListView_SetItemCountEx(g_list, 0, 0);
     g_status_msg[0] = 0;
@@ -1105,6 +1150,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         if (wp == IDT_LED) led_test_tick();
         else if (wp == IDT_REFRESH) {
             if (g_set.blink) kbdview_blink_tick();
+            wizard_tick();
             kbdview_refresh();
         }
         else if (wp == IDT_MOUSE) mouseview_tick(now_ms());
@@ -1192,6 +1238,12 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             return 0;
         case IDM_LEDTEST:
             if (g_mode == 0) led_test_start();
+            focus_keyboard();
+            return 0;
+        case IDM_ROLLOVER:
+        case IDM_GUIDED:
+            if (g_mode != 0) { TabCtrl_SetCurSel(g_tab, 0); set_mode(0); }
+            wizard_start(LOWORD(wp) == IDM_GUIDED ? WZ_GUIDED : WZ_ROLLOVER);
             focus_keyboard();
             return 0;
         case IDM_RESET:

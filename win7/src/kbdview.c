@@ -30,7 +30,12 @@ typedef struct {
     RECT plate;
     int info_y;         /* top of the statistics area */
     int line_h;
+    RECT banner;        /* wizard banner, empty if none */
 } Geo;
+
+static RECT s_btn[3];   /* banner buttons (client coordinates) */
+static int s_nbtn;
+static int s_btn_hot = -1;
 
 static Geo s_geo;
 static int s_geo_valid;
@@ -66,7 +71,12 @@ static int line_height(void)
 
 static int info_height(void)
 {
-    return 3 * line_height() + SC(8);
+    return 4 * line_height() + SC(8);
+}
+
+static int banner_height(void)
+{
+    return wizard_active() ? 2 * line_height() + SC(16) : 0;
 }
 
 #define PAD 8       /* outer padding, scaled */
@@ -78,14 +88,15 @@ int kbdview_preferred_height(int width)
     const Geometry *g = g_layout->geo;
     double unit = (double)(width - 2 * SC(PAD)) / (g->w + 2);
     if (unit > SC(MAX_UNIT)) unit = SC(MAX_UNIT);
-    return (int)(unit * (g->h + 2)) + 2 * SC(PAD) + info_height();
+    return (int)(unit * (g->h + 2)) + 2 * SC(PAD) + info_height() + banner_height();
 }
 
 static void geo_calc(const RECT *rc, Geo *o)
 {
     const Geometry *g = g_layout->geo;
     int w = rc->right - 2 * SC(PAD);
-    int h = rc->bottom - 2 * SC(PAD) - info_height();
+    int bh = banner_height();
+    int h = rc->bottom - 2 * SC(PAD) - info_height() - bh;
     double ux = (double)w / (g->w + 2), uy = (double)h / (g->h + 2);
     int pw, ph;
     o->unit = ux < uy ? ux : uy;
@@ -94,7 +105,14 @@ static void geo_calc(const RECT *rc, Geo *o)
     pw = (int)(o->unit * (g->w + 2));
     ph = (int)(o->unit * (g->h + 2));
     o->plate.left = (rc->right - pw) / 2;
-    o->plate.top = SC(PAD);
+    SetRectEmpty(&o->banner);
+    if (bh) {
+        o->banner.left = SC(PAD);
+        o->banner.top = SC(PAD);
+        o->banner.right = rc->right - SC(PAD);
+        o->banner.bottom = SC(PAD) + bh - SC(6);
+    }
+    o->plate.top = SC(PAD) + bh;
     o->plate.right = o->plate.left + pw;
     o->plate.bottom = o->plate.top + ph;
     o->ox = o->plate.left + (int)o->unit;
@@ -176,7 +194,7 @@ static void draw_label(HDC dc, const RECT *r, const WCHAR *label, COLORREF color
     DrawTextW(dc, label, -1, &tr, DT_CENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
 }
 
-static void draw_key(HDC dc, const Geo *g, const KeyGeo *k, unsigned st)
+static void draw_key(HDC dc, const Geo *g, const KeyGeo *k, unsigned st, int hl)
 {
     COLORREF fill, edge, text;
     int gap = (int)(g->unit * 0.35 + 0.5);
@@ -192,7 +210,13 @@ static void draw_key(HDC dc, const Geo *g, const KeyGeo *k, unsigned st)
         fill = RGB(255, 236, 200);
         edge = RGB(230, 120, 0);
     }
-    pen = CreatePen(PS_SOLID, (g_set.blink && s_blink && !(st & KT_TESTED)) ? 2 : 1, edge);
+    if (hl && !(st & KT_HELD)) {
+        /* key the current wizard step asks for */
+        fill = RGB(204, 228, 247);
+        edge = s_accent;
+        text = C_TEXT;
+    }
+    pen = CreatePen(PS_SOLID, (hl || (g_set.blink && s_blink && !(st & KT_TESTED))) ? 2 : 1, edge);
     br = CreateSolidBrush(fill);
     spen = CreatePen(PS_SOLID, 1, C_KEY_SHADOW);
     sbr = CreateSolidBrush(C_KEY_SHADOW);
@@ -409,7 +433,99 @@ static void draw_info(HDC dc, const Geo *g, const RECT *rc)
         int d = SC(9);
         draw_leds(dc, g->plate.right - SC(190), y + (h - d) / 2, SC(62), d);
     }
+
+    /* line 4: scan rate estimate */
+    y += h;
+    SelectObject(dc, g_font);
+    wizard_scanrate_text(buf, 512, app_scan_dev_ps2());
+    text_at(dc, g->plate.left, y, h, buf, C_TEXT_DIM);
     (void)rc;
+}
+
+static void draw_banner(HDC dc, const Geo *g)
+{
+    WzBanner b;
+    RECT r = g->banner, tr;
+    COLORREF edge, fill;
+    HBRUSH br;
+    HPEN pen;
+    int i, x, bh, pad = SC(10);
+    s_nbtn = 0;
+    if (IsRectEmpty(&r) || !wizard_banner(&b)) return;
+    edge = b.tone == 1 ? C_OK_EDGE : b.tone == 2 ? C_BAD_EDGE : s_accent;
+    fill = b.tone == 1 ? C_OK_FILL : b.tone == 2 ? C_BAD_FILL : RGB(229, 241, 251);
+    br = CreateSolidBrush(fill);
+    pen = CreatePen(PS_SOLID, 1, edge);
+    SelectObject(dc, pen); SelectObject(dc, br);
+    RoundRect(dc, r.left, r.top, r.right, r.bottom, SC(8), SC(8));
+    DeleteObject(br);
+    /* accent bar on the left */
+    br = CreateSolidBrush(edge);
+    tr = r; tr.right = tr.left + SC(5);
+    FillRect(dc, &tr, br);
+    DeleteObject(br);
+
+    /* buttons from the right */
+    SelectObject(dc, g_font);
+    bh = g->line_h + SC(4);
+    x = r.right - pad;
+    for (i = b.nbtn - 1; i >= 0; i--) {
+        SIZE sz;
+        RECT br2;
+        GetTextExtentPoint32W(dc, b.btn[i], (int)wcslen(b.btn[i]), &sz);
+        br2.right = x;
+        br2.left = x - sz.cx - SC(24);
+        br2.top = r.top + (r.bottom - r.top - bh) / 2;
+        br2.bottom = br2.top + bh;
+        s_btn[i] = br2;
+        {
+            BOOL primary = (i == 0);
+            HBRUSH bb = CreateSolidBrush(primary ? edge : (s_btn_hot == i ? RGB(229, 229, 229) : RGB(255, 255, 255)));
+            HPEN bp = CreatePen(PS_SOLID, 1, primary ? edge : RGB(173, 173, 173));
+            SelectObject(dc, bp); SelectObject(dc, bb);
+            RoundRect(dc, br2.left, br2.top, br2.right, br2.bottom, SC(4), SC(4));
+            SelectObject(dc, pen);
+            DeleteObject(bb); DeleteObject(bp);
+            SetTextColor(dc, primary ? RGB(255, 255, 255) : C_TEXT);
+            if (primary && s_btn_hot == i) SetTextColor(dc, RGB(255, 255, 200));
+            DrawTextW(dc, b.btn[i], -1, &br2, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        }
+        x = br2.left - SC(8);
+    }
+    s_nbtn = b.nbtn;
+    SelectObject(dc, GetStockObject(NULL_PEN));
+    DeleteObject(pen);
+
+    /* title and text */
+    tr.left = r.left + pad + SC(4);
+    tr.right = x - SC(4);
+    tr.top = r.top + SC(4);
+    tr.bottom = tr.top + g->line_h;
+    {
+        LOGFONTW lf;
+        HFONT bold;
+        GetObjectW(g_font, sizeof(lf), &lf);
+        lf.lfWeight = FW_BOLD;
+        bold = CreateFontIndirectW(&lf);
+        SelectObject(dc, bold);
+        SetTextColor(dc, b.tone ? edge : C_TEXT);
+        DrawTextW(dc, b.title, -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+        SelectObject(dc, g_font);
+        DeleteObject(bold);
+    }
+    tr.top = tr.bottom;
+    tr.bottom = r.bottom - SC(4);
+    SetTextColor(dc, C_TEXT);
+    DrawTextW(dc, b.text, -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+}
+
+static int banner_button_at(int x, int y)
+{
+    POINT pt;
+    int i;
+    pt.x = x; pt.y = y;
+    for (i = 0; i < s_nbtn; i++) if (PtInRect(&s_btn[i], pt)) return i;
+    return -1;
 }
 
 static void paint(HWND hwnd)
@@ -451,7 +567,7 @@ static void paint(HWND hwnd)
     }
 
     for (i = 0; i < geo->count; i++)
-        draw_key(mem, &g, &geo->keys[i], kt_state(&g_kt, geo->keys[i].id));
+        draw_key(mem, &g, &geo->keys[i], kt_state(&g_kt, geo->keys[i].id), wizard_highlight(geo->keys[i].id));
 
     if (geo->led_x != 0xFF) {
         int d = (int)(g.unit * 1.4);
@@ -461,12 +577,14 @@ static void paint(HWND hwnd)
     }
 
     draw_info(mem, &g, &rc);
+    draw_banner(mem, &g);
 
     BitBlt(dc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
     SelectObject(mem, oldbmp);
     DeleteObject(bmp);
     DeleteDC(mem);
     EndPaint(hwnd, &ps);
+    app_paint_done();
 }
 
 /* key under a client point, 0 if none */
@@ -505,6 +623,15 @@ static LRESULT CALLBACK kbd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_LBUTTONDOWN:
         SetFocus(hwnd);
         return 0;
+    case WM_LBUTTONUP: {
+        int b = banner_button_at((short)LOWORD(lp), (short)HIWORD(lp));
+        if (b >= 0) {
+            s_btn_hot = -1;
+            wizard_button(b);
+            InvalidateRect(hwnd, NULL, FALSE);
+        }
+        return 0;
+    }
     case WM_RBUTTONUP: {
         unsigned id = kbdview_key_at((short)LOWORD(lp), (short)HIWORD(lp));
         POINT pt;
@@ -513,9 +640,12 @@ static LRESULT CALLBACK kbd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         if (id) key_context_menu(id, pt.x, pt.y);
         return 0;
     }
-    case WM_MOUSEMOVE:
+    case WM_MOUSEMOVE: {
+        int b = banner_button_at((short)LOWORD(lp), (short)HIWORD(lp));
+        if (b != s_btn_hot) { s_btn_hot = b; InvalidateRect(hwnd, NULL, FALSE); }
         key_hover(kbdview_key_at((short)LOWORD(lp), (short)HIWORD(lp)));
         return 0;
+    }
     /* characters produced by the OS layout go into the log */
     case WM_CHAR: case WM_SYSCHAR:
         log_attach_char((WCHAR)wp, 0);

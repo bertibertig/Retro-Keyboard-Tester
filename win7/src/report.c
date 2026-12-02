@@ -87,6 +87,14 @@ static void build(Buf *b)
         put(b, L"\r\n");
     }
 
+    wizard_scanrate_text(w, 512, app_scan_dev_ps2());
+    putf(b, L"%s\r\n", w);
+    {
+        static WCHAR wz[6000];
+        wizard_report_text(wz, 6000);
+        if (wz[0]) put(b, wz);
+    }
+
     heading(b, S(S_RPT_UNTESTED));
     for (i = 0, n = 0; i < g->count; i++) {
         if (kt_state(&g_kt, g->keys[i].id) & KT_TESTED) continue;

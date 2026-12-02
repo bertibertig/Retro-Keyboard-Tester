@@ -125,6 +125,8 @@ static const WCHAR *const tbl[S_COUNT][2] = {
     /* S_RPT_HOLD */      { L"Press durations (shortest / longest)", L"Haltedauer (kürzeste / längste)" },
     /* S_MENU_LANG_AUTO */{ L"&Automatic (system)", L"&Automatisch (System)" },
     /* S_MOUSE_INFO */    { L"Right-click a key for details", L"Rechtsklick auf eine Taste für Details" },
+    /* S_MENU_GUIDED */   { L"&Guided test", L"&Geführter Test" },
+    /* S_MENU_ROLLOVER */ { L"&Rollover test", L"&Rollover-Test" },
 };
 
 const WCHAR *S(int id)
