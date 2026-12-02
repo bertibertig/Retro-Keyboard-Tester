@@ -1,81 +1,85 @@
 # Retro Keyboard Tester
 
-Tastatur- und Maus-Tester für PCs von **DOS bis Windows 10**, mit eigenem Programm pro Ära
-im Look des jeweiligen Betriebssystems. Unterstützt PS/2-, USB- und AT-Tastaturen
-(AT-Protokolltests unter DOS/Win9x).
+**English** | [Deutsch](README.de.md)
 
-| Ära | Verzeichnis | Status |
+Keyboard and mouse tester for PCs from **DOS to Windows 10**, with one program per era
+in the look of that operating system. Supports PS/2, USB and AT keyboards
+(AT protocol tests under DOS/Win9x).
+
+| Era | Directory | Status |
 |---|---|---|
-| Windows 7–10 | [`win7/`](win7/) | **v0.2 funktionsfähig**, auf Windows 10 mit USB- und PS/2-Tastatur und -Maus getestet |
-| Windows XP | [`winxp/`](winxp/) | geplant |
-| Windows 95/98/ME | [`win9x/`](win9x/) | geplant |
-| DOS | [`dos/`](dos/) | geplant |
+| Windows 7–10 | [`win7/`](win7/) | **v0.2 working**, tested on Windows 10 with USB and PS/2 keyboard and mouse |
+| Windows XP | [`winxp/`](winxp/) | planned |
+| Windows 95/98/ME | [`win9x/`](win9x/) | planned |
+| DOS | [`dos/`](dos/) | planned |
 
-Plan, Optionen und Feature-Auswahl: [docs/PLAN.md](docs/PLAN.md)
+Plan, options and feature selection: [docs/PLAN.md](docs/PLAN.md)
+
+Download: [latest release](https://github.com/bertibertig/Retro-Keyboard-Tester/releases/latest)
 
 ## Windows 7–10 (`win7/RKT7.exe`)
 
-- Bildschirmtastatur: weiß = ungetestet, blau = gedrückt, grün = getestet, rot = prellt
-- Layouts: Deutsch ISO 105/102, English US ANSI 104/101, English UK ISO 105, IBM PC/AT 84.
-  Der Standard folgt dem Tastaturlayout des Systems, umschaltbar per Dropdown.
-- Oberfläche Deutsch/Englisch (folgt der Systemsprache, Umschaltknopf)
-- Raw Input: jedes Ereignis mit Gerät (USB / PS/2 / Bluetooth …, inkl. VID:PID und
-  Produktname), Scancode Set 1 und Set 2, Virtual-Key
-- Filter auf ein einzelnes Gerät
-- Win-Tasten, Alt+Tab, Strg+Esc werden abgefangen und sind testbar (abschaltbar)
-- Prellen (< 30 ms zwischen Loslassen und erneutem Drücken), max. gleichzeitige
-  Tasten (Rollover), Typematic-Verzögerung und -Rate
-- Num/Caps/Scroll-LED-Anzeige und LED-Lauflicht-Test
-- Tasten außerhalb des Layouts (F13–F24, Multimedia …) unter „Weitere Tasten“
-- Bericht als Text, HTML (mit Tastaturbild) oder JSON; *Datei → Berichte vergleichen*
-  zeigt zwei JSON-Berichte als Vorher/Nachher-Vergleich im Browser
-- **Geführter Test** (Tasten → LEDs mit Ja/Nein → Tastenwiederholung → Rollover →
-  Bestanden/Nicht bestanden) und **Rollover-Test** mit sieben Mustern (3–11 Tasten),
-  Bewertung NKRO/nKRO und Geistertasten
-- Scanrate-Schätzung (USB-Abfragerate aus den kürzesten Abständen zwischen Meldungen)
-- Pro Taste: Rechtsklick → als defekt markieren, eigene Prell-Schwelle; Haltedauer
-  (kürzeste/längste), hängende Tasten (> 5 s), ungetestete Tasten blinken auf Wunsch
-- Zeichen-Spalte im Protokoll (was die Taste im OS-Layout tippt), injizierte Eingaben
-  (AutoHotkey, Bildschirmtastatur) werden grau angezeigt und nicht gezählt
-- Klick-Ton, Werkstattmodus (Vollbild, „Nächste Tastatur“ speichert den Bericht),
-  automatischer Wechsel auf neu angesteckte Tastaturen
-- Adapter-Datenbank: bekannte PS/2→USB-Adapter, Konverter und KVMs per VID:PID mit Hinweis
-- Aussehen: Flach (Windows 10), IBM Model M (beige), Cherry (schwarz), Klassisch (Windows 9x)
-- Eigene Layout-Dateien, Beispiel IBM PC/XT 83: [docs/LAYOUTS.md](docs/LAYOUTS.md)
-- Einstellungen in `rkt.ini` (neben der EXE, falls vorhanden – portabel – sonst `%APPDATA%`)
+- On-screen keyboard: white = untested, blue = pressed, green = tested, red = chatter
+- Layouts: German ISO 105/102, English US ANSI 104/101, English UK ISO 105, IBM PC/AT 84.
+  The default follows the system keyboard layout and can be changed in a drop-down.
+- UI in English and German (follows the system language, switch button)
+- Raw Input: every event with its device (USB / PS/2 / Bluetooth …, including VID:PID and
+  product name), scan code set 1 and set 2, virtual key
+- Filter on a single device
+- Win keys, Alt+Tab and Ctrl+Esc are captured and can be tested (can be turned off)
+- Chatter (< 30 ms between release and the next press), max. keys held at once
+  (rollover), typematic delay and rate
+- Num/Caps/Scroll LED display and LED chaser test
+- Keys outside the layout (F13–F24, multimedia …) under "Other keys"
+- Report as text, HTML (with keyboard picture) or JSON; *File → Compare reports*
+  shows two JSON reports as a before/after comparison in the browser
+- **Guided test** (keys → LEDs with yes/no → key repeat → rollover →
+  passed/failed) and **rollover test** with seven patterns (3–11 keys),
+  NKRO/nKRO rating and ghost keys
+- Scan rate estimate (USB polling rate from the shortest gaps between reports)
+- Per key: right click → mark as defective, own chatter threshold; hold time
+  (shortest/longest), stuck keys (> 5 s), untested keys can blink
+- Character column in the log (what the key types in the OS layout); injected input
+  (AutoHotkey, on-screen keyboard) is shown in grey and not counted
+- Click sound, workshop mode (full screen, "Next keyboard" saves the report),
+  automatic switch to newly connected keyboards
+- Adapter database: known PS/2→USB adapters, converters and KVMs by VID:PID with a note
+- Looks: Flat (Windows 10), IBM Model M (beige), Cherry (black), Classic (Windows 9x)
+- Custom layout files, example IBM PC/XT 83: [docs/LAYOUTS.md](docs/LAYOUTS.md)
+- Settings in `rkt.ini` (next to the EXE if present – portable – otherwise `%APPDATA%`)
 
-**Maus-Reiter**
-- Mauszeichnung mit L/R/M/X1/X2, Rad in vier Richtungen (inkl. Neige-Rad)
-- Doppelklick-Fehler (verschlissener Taster: Loslassen und erneutes Drücken < 40 ms)
-- Rad-Rücksprünge (Encoder springt gegen die Drehrichtung)
-- Abfragerate (Hz) aus den Raw-Input-Bewegungsmeldungen, Bewegungsspur der Rohdaten
-- Geräteerkennung und Filter wie bei Tastaturen (USB/PS/2/Bluetooth)
-- Klicks zählen nur über der Testfläche, die Bedienelemente bleiben nutzbar
-- DPI-Messung (*Test → Maus-DPI messen*: Taste halten, 10 cm am Lineal entlang bewegen)
-- Sensor-Sprünge und -Aussetzer werden rot im Protokoll gemeldet
+**Mouse tab**
+- Mouse drawing with L/R/M/X1/X2, wheel in four directions (including tilt wheel)
+- Double click defects (worn switch: release and next press < 40 ms)
+- Wheel reversals (encoder jumps against the scroll direction)
+- Polling rate (Hz) from the Raw Input motion reports, trail of the raw data
+- Device detection and filter as for keyboards (USB/PS/2/Bluetooth)
+- Clicks only count over the test area, so the controls stay usable
+- DPI measurement (*Test → Measure mouse DPI*: hold the button, move 10 cm along a ruler)
+- Sensor jumps and dropouts are reported in red in the log
 
-**Kommandozeile** (`RKT7.exe /?`): `/lang=de|en`, `/layout=CODE`, `/look=0..3`,
-`/report=DATEI` (Bericht beim Beenden, Format nach Endung), `/kiosk`, `/guided`,
-`/rollover`, `/compare A.json B.json AUS.html`.
-Exit-Code: 0 alles getestet und in Ordnung, 1 ungetestete Tasten, 2 prellende/defekte Tasten.
+**Command line** (`RKT7.exe /?`): `/lang=de|en`, `/layout=CODE`, `/look=0..3`,
+`/report=FILE` (report on exit, format by extension), `/kiosk`, `/guided`,
+`/rollover`, `/compare A.json B.json OUT.html`.
+Exit code: 0 everything tested and OK, 1 untested keys, 2 chattering/defective keys.
 
-Nicht erfassbar sind Strg+Alt+Entf, Win+L und Fn. Fn wertet die Tastatur selbst aus.
+Ctrl+Alt+Del, Win+L and Fn cannot be captured. Fn is handled by the keyboard itself.
 
-### Bauen (Linux, MinGW-w64)
+### Building (Linux, MinGW-w64)
 
 ```sh
-make -C win7          # -> win7/build/RKT7.exe (32 Bit, läuft auf 32/64-Bit-Windows)
-tools/wine-test.sh        # Tastatur-Test unter Wine/Xvfb, simulierte Tasten, Screenshots
-tools/wine-mouse-test.sh  # Maus-Reiter unter Wine/Xvfb
+make -C win7          # -> win7/build/RKT7.exe (32 bit, runs on 32/64-bit Windows)
+tools/wine-test.sh        # keyboard test under Wine/Xvfb, simulated keys, screenshots
+tools/wine-mouse-test.sh  # mouse tab under Wine/Xvfb
 ```
 
-## Aufbau
+## Layout of the repository
 
 ```
-common/   gemeinsamer C89-Kern: Scancodes, Layouts, Tastatur- und Maus-Testlogik
+common/   shared C89 core: scan codes, layouts, keyboard and mouse test logic
 win7/     Windows 7–10 (Win32/C)
-winxp/ win9x/ dos/   weitere Ären (geplant)
-tools/    Test-Skripte
-layouts/  Beispiel-Layoutdateien
-docs/     Plan, Layout-Format, Release-Ablauf
+winxp/ win9x/ dos/   further eras (planned)
+tools/    test scripts
+layouts/  example layout files
+docs/     plan, layout format, release process
 ```

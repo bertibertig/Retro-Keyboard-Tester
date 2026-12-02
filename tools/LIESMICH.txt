@@ -1,5 +1,5 @@
-Retro Keyboard Tester @VERSION@ - Windows 7 bis 10
-=====================================================
+Retro Keyboard Tester @VERSION@ - Windows 7 bis 10 (Deutsch)
+============================================================
 
 Tastatur- und Maus-Tester. RKT7.exe starten, keine Installation noetig.
 32 Bit, laeuft auf 32- und 64-Bit-Windows 7, 8, 8.1, 10 (und 11).
@@ -31,7 +31,36 @@ Eigene Tastaturen: Layout-Dateien in den Ordner "layouts" legen
 Projekt: https://github.com/bertibertig/Retro-Keyboard-Tester
 
 -----------------------------------------------------
-Keyboard and mouse tester for Windows 7-10. Run RKT7.exe, no install.
-The UI follows the system language (German/English) and has a switch
-button. Press every key; pick your layout at the top. Use the "Mouse"
-tab for buttons, wheel, double click defects and polling rate.
+Retro Keyboard Tester @VERSION@ - Windows 7 to 10 (English)
+===========================================================
+
+Keyboard and mouse tester. Run RKT7.exe, no installation needed.
+32 bit, runs on 32- and 64-bit Windows 7, 8, 8.1, 10 (and 11).
+The UI follows the system language (German/English), switch button.
+
+Keyboard
+- Press every key: white = untested, blue = pressed,
+  green = tested, red = chatter.
+- Pick the layout at the top (German/English, ISO/ANSI, IBM AT 84).
+- "Device" filters on a single keyboard (USB / PS/2 / Bluetooth).
+- "Capture system keys": Win keys and Alt+Tab are tested instead
+  of executed. To leave, click with the mouse or untick the box.
+- Cannot be captured: Ctrl+Alt+Del, Win+L, Fn.
+
+Mouse
+- "Mouse" tab, pointer over the test area, click every button,
+  turn the wheel in all directions, circle the mouse quickly
+  (polling rate).
+
+Tests ("Test" menu)
+- Guided test: keys, LEDs, key repeat, rollover, result.
+- Rollover test: hold several keys at once (NKRO/6KRO ...).
+- Measure mouse DPI: hold the left button, move 10 cm along a ruler.
+- Right click on a key: mark as defective, own chatter threshold.
+
+"Save report..." writes text, HTML (with keyboard picture) or JSON.
+"File > Compare reports" shows two JSON reports before/after.
+Own keyboards: put layout files into the "layouts" folder
+(example: IBM PC/XT 83). Command line: RKT7.exe /?
+
+Project: https://github.com/bertibertig/Retro-Keyboard-Tester

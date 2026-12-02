@@ -1,36 +1,37 @@
-# Eigene Layout-Dateien
+# Custom layout files
 
-Zusätzliche Tastaturen (IBM PC/XT, Model M 122, Northgate, Terminal-Tastaturen …)
-lassen sich als Textdatei beschreiben, ohne das Programm neu zu bauen.
+**English** | [Deutsch](LAYOUTS.de.md)
 
-- **Automatisch laden:** Dateien `*.txt` in den Ordner `layouts\` neben `RKT7.exe`
-  legen. Sie erscheinen beim Start in der Layout-Auswahl. Fehlerhafte Dateien werden
-  dort stillschweigend übersprungen.
-- **Von Hand laden:** *Datei → Layout-Datei laden…* – zeigt bei Fehlern die Zeile
-  und den Grund an.
-- **Kommandozeile:** `RKT7.exe /layout=us-xt83` wählt ein geladenes Layout per Code.
+Additional keyboards (IBM PC/XT, Model M 122, Northgate, terminal keyboards …)
+can be described in a text file without rebuilding the program.
 
-Beispiel: [`layouts/xt83.txt`](../layouts/xt83.txt) (IBM PC/XT, 83 Tasten).
+- **Load automatically:** put `*.txt` files into the `layouts\` folder next to `RKT7.exe`.
+  They appear in the layout selection at startup. Faulty files are skipped silently.
+- **Load by hand:** *File → Load layout file…* – shows the line and the reason
+  of an error.
+- **Command line:** `RKT7.exe /layout=us-xt83` selects a loaded layout by its code.
+
+Example: [`layouts/xt83.txt`](../layouts/xt83.txt) (IBM PC/XT, 83 keys).
 
 ## Format
 
-UTF-8-Text, eine Angabe pro Zeile, `#` leitet einen Kommentar ein.
+UTF-8 text, one entry per line, `#` starts a comment.
 
-| Zeile | Bedeutung |
+| Line | Meaning |
 |---|---|
-| `code us-xt83` | eindeutiger Code (Buchstaben, Ziffern, `-`, `_`; max. 31 Zeichen). Pflicht. Codes der eingebauten Layouts sind gesperrt. |
-| `name IBM PC/XT 83 (US)` | englischer Name. Pflicht. |
-| `name_de …` | deutscher Name (sonst wie `name`) |
-| `labels at` | eingebaute Beschriftung für Tasten ohne eigene: `us`, `uk`, `de`, `at` (Standard `us`) |
-| `lang en-us` | Sprache (nur Information) |
-| `leds none` oder `leds X Y` | Position der drei LEDs (16 × 4 Viertel), `none` = in der Infozeile |
-| `key ID X Y W H [Beschriftung]` | rechteckige Taste |
-| `lkey ID X Y W H X2 Y2 W2 H2 [Beschriftung]` | L-förmige Taste (ISO-Enter): zweites Rechteck, beide teilen die rechte Kante |
+| `code us-xt83` | unique code (letters, digits, `-`, `_`; max. 31 characters). Required. Codes of the built-in layouts are reserved. |
+| `name IBM PC/XT 83 (US)` | English name. Required. |
+| `name_de …` | German name (otherwise same as `name`) |
+| `labels at` | built-in labels for keys without their own: `us`, `uk`, `de`, `at` (default `us`) |
+| `lang en-us` | language (information only) |
+| `leds none` or `leds X Y` | position of the three LEDs (16 × 4 quarters), `none` = in the info line |
+| `key ID X Y W H [label]` | rectangular key |
+| `lkey ID X Y W H X2 Y2 W2 H2 [label]` | L-shaped key (ISO Enter): second rectangle, both share the right edge |
 
-- **ID** ist der Scancode aus Set 1 in hex: `1E` = A, `E01C` = Enter im Ziffernblock,
-  `E048` = Pfeil hoch, `E11D` = Pause. Die Scancodes zeigt das Ereignisprotokoll in der
-  Spalte „Set 1“ an – einfach die Taste drücken und ablesen.
-- **X Y W H** in Viertel-Tasten: `4` ist eine normale Taste, `6` = 1,5 Tasten.
-  Gesamtgröße und Ränder berechnet das Programm.
-- **Beschriftung** ist optional; `\n` trennt obere (Shift) und untere Beschriftung,
-  z. B. `!\n1` oder `Num\nLock`.
+- **ID** is the scan code from set 1 in hex: `1E` = A, `E01C` = keypad Enter,
+  `E048` = up arrow, `E11D` = Pause. The event log shows the scan codes in the
+  "Set 1" column – just press the key and read it off.
+- **X Y W H** in quarter keys: `4` is a normal key, `6` = 1.5 keys.
+  The program works out the total size and margins.
+- **Label** is optional; `\n` separates the upper (Shift) and lower label,
+  e.g. `!\n1` or `Num\nLock`.

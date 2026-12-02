@@ -1,5 +1,5 @@
 # IBM PC/XT keyboard, 83 keys (model F, 1981) - example layout file
-# for Retro Keyboard Tester. Format: see docs/LAYOUTS.md.
+# for Retro Keyboard Tester. Format: see docs/LAYOUTS.md (Deutsch: docs/LAYOUTS.de.md).
 # Coordinates in quarter key units (4 = one normal key).
 
 code    us-xt83
