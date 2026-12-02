@@ -40,6 +40,8 @@ enum {
     S_M_CLICKS, S_M_CHATTER, S_M_WHEEL, S_M_REVERSALS, S_M_RATE, S_M_MOVE, S_M_HINT, S_M_TRAIL,
     S_MENU_FILE, S_MENU_SAVE, S_MENU_EXIT, S_MENU_VIEW, S_MENU_KIOSK, S_MENU_BLINK, S_MENU_SOUND, S_MENU_LANG, S_MENU_TEST, S_MENU_THRESH, S_MENU_AUTODEV, S_MENU_HELP, S_MENU_ABOUT, S_ABOUT_TEXT, S_KEY_INFO, S_KEY_DEFECT, S_KEY_THRESH, S_THRESH_GLOBAL, S_HUNG, S_DEFECTS, S_LEG_DEFECT, S_EV_INJECTED, S_COL_CHAR, S_NEWDEV, S_NEXT, S_EXITKIOSK, S_KIOSK_SAVED, S_RPT_DEFECTS, S_RPT_HOLD, S_MENU_LANG_AUTO, S_MOUSE_INFO,
     S_MENU_GUIDED, S_MENU_ROLLOVER, S_MENU_COMPARE, S_USAGE,
+    S_MENU_DPI, S_DPI_ARMED, S_DPI_RUNNING, S_DPI_RESULT, S_EV_JUMP, S_EV_DROPOUT, S_EV_DPI, S_M_SENSOR, S_M_SENSORSTAT, S_MENU_LOOK,
+    S_MENU_LOADLAYOUT, S_LAYOUT_FILTER, S_LAYOUT_READFAIL, S_LAYOUT_CODEUSED,
     S_COUNT
 };
 extern int g_lang_de;
@@ -117,6 +119,9 @@ void kbdview_refresh(void);
 void kbdview_fonts_changed(void);
 unsigned kbdview_key_at(int x, int y);
 void kbdview_blink_tick(void);
+int kbdview_theme_count(void);
+const WCHAR *kbdview_theme_name(int i);
+void kbdview_set_theme(int i);
 
 /* ---- mouseview.c ---------------------------------------------------- */
 HWND mouseview_create(HWND parent, int id);

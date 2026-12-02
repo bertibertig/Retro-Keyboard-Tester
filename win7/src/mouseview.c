@@ -185,6 +185,24 @@ static void draw_trail(HDC dc, int x, int y, int w, int h)
 
     SelectObject(dc, g_font);
     text_in(dc, x + SC(10), y + SC(6), x + w - SC(10), y + SC(26), S(S_M_TRAIL), C_TEXT_DIM, DT_LEFT | DT_TOP);
+    {
+        /* DPI measurement */
+        WCHAR d[300];
+        RECT dr;
+        d[0] = 0;
+        if (g_ms.dpi_state == 1) _snwprintf(d, 300, S(S_DPI_ARMED), MS_DPI_CM);
+        else if (g_ms.dpi_state == 2) {
+            long ax = g_ms.dpi_x < 0 ? -g_ms.dpi_x : g_ms.dpi_x, ay = g_ms.dpi_y < 0 ? -g_ms.dpi_y : g_ms.dpi_y;
+            _snwprintf(d, 300, S(S_DPI_RUNNING), ax > ay ? ax : ay, MS_DPI_CM);
+        } else if (g_ms.dpi) _snwprintf(d, 300, S(S_DPI_RESULT), g_ms.dpi, g_ms.dpi_counts, MS_DPI_CM);
+        d[299] = 0;
+        if (d[0]) {
+            dr.left = x + SC(10); dr.right = x + w - SC(10);
+            dr.top = y + SC(28); dr.bottom = y + SC(90);
+            SetTextColor(dc, RGB(0, 90, 158));
+            DrawTextW(dc, d, -1, &dr, DT_LEFT | DT_TOP | DT_WORDBREAK | DT_NOPREFIX);
+        }
+    }
 
     n = s_trail_n;
     for (i = 0; i < n; i++) {
@@ -242,7 +260,9 @@ static void draw_info(HDC dc, int x0, int y, int h)
     buf[255] = 0;
     x = text_at(dc, x0, y, h, buf, C_TEXT) + sep;
     _snwprintf(buf, 256, S(S_M_REVERSALS), g_ms.reversals); buf[255] = 0;
-    text_at(dc, x, y, h, buf, g_ms.reversals ? RGB(197, 15, 31) : C_TEXT);
+    x = text_at(dc, x, y, h, buf, g_ms.reversals ? RGB(197, 15, 31) : C_TEXT) + sep;
+    _snwprintf(buf, 256, S(S_M_SENSORSTAT), g_ms.jumps, g_ms.dropouts); buf[255] = 0;
+    text_at(dc, x, y, h, buf, (g_ms.jumps || g_ms.dropouts) ? RGB(197, 15, 31) : C_TEXT);
 
     y += h;
     _snwprintf(buf, 256, S(S_M_RATE), g_ms.rate_hz, g_ms.rate_max); buf[255] = 0;

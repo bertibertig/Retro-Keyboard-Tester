@@ -132,6 +132,7 @@ static const WCHAR *const tbl[S_COUNT][2] = {
                             L"/lang=de|en\tuser interface language\n"
                             L"/layout=CODE\tkeyboard layout: %s\n"
                             L"/report=FILE\tsave the report on exit (.txt, .html or .json)\n"
+                            L"/look=0..3\tflat, IBM Model M, Cherry black, classic\n"
                             L"/kiosk\t\tstart in workshop mode\n"
                             L"/guided\t\tstart the guided test\n"
                             L"/rollover\tstart the rollover test\n"
@@ -141,11 +142,30 @@ static const WCHAR *const tbl[S_COUNT][2] = {
                             L"/lang=de|en\tSprache der Oberfläche\n"
                             L"/layout=CODE\tTastaturlayout: %s\n"
                             L"/report=DATEI\tBericht beim Beenden speichern (.txt, .html oder .json)\n"
+                            L"/look=0..3\tflach, IBM Model M, Cherry schwarz, klassisch\n"
                             L"/kiosk\t\tim Werkstattmodus starten\n"
                             L"/guided\t\tgeführten Test starten\n"
                             L"/rollover\tRollover-Test starten\n"
                             L"/compare A.json B.json AUS.html\n\t\tzwei Berichte vergleichen und beenden\n\n"
                             L"Exitcode: 0 alle Tasten getestet und in Ordnung, 1 ungetestete Tasten, 2 prellende oder defekte Tasten, 3 falsche Argumente." },
+    /* S_MENU_DPI */      { L"Measure mouse &DPI", L"Maus-&DPI messen" },
+    /* S_DPI_ARMED */     { L"DPI measurement: put a ruler next to the mouse, press and hold the left button over this area, move the mouse exactly %d cm in a straight line, then release.",
+                            L"DPI-Messung: Lineal neben die Maus legen, linke Taste über dieser Fläche gedrückt halten, die Maus genau %d cm geradeaus bewegen, dann loslassen." },
+    /* S_DPI_RUNNING */   { L"Measuring … %ld counts so far – release the button after %d cm.",
+                            L"Messung läuft … bisher %ld Counts – Taste nach %d cm loslassen." },
+    /* S_DPI_RESULT */    { L"Mouse resolution ≈ %u DPI (%lu counts over %d cm)",
+                            L"Mausauflösung ≈ %u DPI (%lu Counts auf %d cm)" },
+    /* S_EV_JUMP */       { L"SENSOR JUMP (%lu counts in one report)", L"SENSOR-SPRUNG (%lu Counts in einem Bericht)" },
+    /* S_EV_DROPOUT */    { L"SENSOR DROPOUT (no data for %lu ms while moving)", L"SENSOR-AUSSETZER (%lu ms keine Daten während der Bewegung)" },
+    /* S_EV_DPI */        { L"DPI measurement: ≈ %lu DPI", L"DPI-Messung: ≈ %lu DPI" },
+    /* S_M_SENSOR */      { L"Sensor", L"Sensor" },
+    /* S_M_SENSORSTAT */  { L"Sensor jumps: %lu, dropouts: %lu", L"Sensor-Sprünge: %lu, Aussetzer: %lu" },
+    /* S_MENU_LOOK */     { L"&Look", L"&Aussehen" },
+    /* S_MENU_LOADLAYOUT */{ L"&Load layout file…", L"Layout-Datei &laden…" },
+    /* S_LAYOUT_FILTER */ { L"Layout files (*.txt)\0*.txt\0All files\0*.*\0", L"Layout-Dateien (*.txt)\0*.txt\0Alle Dateien\0*.*\0" },
+    /* S_LAYOUT_READFAIL */{ L"The file could not be read.", L"Die Datei konnte nicht gelesen werden." },
+    /* S_LAYOUT_CODEUSED */{ L"The code of this layout belongs to a built-in layout; please choose another \"code\".",
+                            L"Der Code dieses Layouts gehört zu einem eingebauten Layout; bitte einen anderen \"code\" wählen." },
 };
 
 const WCHAR *S(int id)

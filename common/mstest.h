@@ -19,6 +19,13 @@
 /* extra event flags (besides KT_EV_*) */
 #define MS_EV_WHEEL    0x20
 #define MS_EV_REVERSAL 0x40   /* wheel jumped against the scroll direction */
+#define MS_EV_JUMP     0x100  /* sensor: implausible jump in one report */
+#define MS_EV_DROPOUT  0x200  /* sensor: reports stopped in the middle of a movement */
+#define MS_EV_DPI      0x400  /* DPI measurement finished */
+
+#define MS_ID_MOVE     0xF120u
+
+#define MS_DPI_CM      10     /* distance of the DPI measurement */
 
 /* key ids for the event log (outside the keyboard range) */
 #define MS_ID_BUTTON(b) (0xF100u | (unsigned)(b))
@@ -47,6 +54,16 @@ typedef struct {
     unsigned long win_t0, win_n;            /* polling rate window */
     unsigned rate_hz, rate_max;
     int chatter_events;
+    /* sensor checks */
+    unsigned long t_move;                   /* time of the last movement report */
+    unsigned long last_mag;                 /* size of the last report */
+    unsigned long avg_mag16;                /* running average * 16 */
+    unsigned long jumps, dropouts;
+    /* DPI measurement: 0 off, 1 armed (waiting for the left button), 2 measuring */
+    int dpi_state;
+    long dpi_x, dpi_y;
+    unsigned long dpi_counts;               /* counts of the last measurement */
+    unsigned dpi;                           /* result, 0 = none */
 } MsState;
 
 void ms_init(MsState *s);
@@ -60,7 +77,12 @@ int ms_button(MsState *s, int b, int down, unsigned long ms, unsigned long *gap_
    MS_EV_WHEEL (| MS_EV_REVERSAL); *dir and *notches are set. */
 int ms_wheel(MsState *s, int horizontal, long delta, unsigned long ms, int *dir, int *notches);
 
-void ms_move(MsState *s, long dx, long dy, unsigned long ms);
+/* returns 0, MS_EV_JUMP or MS_EV_DROPOUT */
+int ms_move(MsState *s, long dx, long dy, unsigned long ms);
+
+/* DPI measurement: hold the left button, move MS_DPI_CM centimetres, release.
+   ms_button() returns MS_EV_DPI on release when s->dpi is set. */
+void ms_dpi_arm(MsState *s, int on);
 
 /* movement from the pointer position (fallback without raw motion data,
    e.g. under Wine): updates distance and trail but not the polling rate */

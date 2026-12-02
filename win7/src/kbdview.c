@@ -8,21 +8,72 @@ static int s_font_unit = -1;
 static COLORREF s_accent = RGB(0, 120, 215);
 static int s_blink;                 /* blink phase for untested keys */
 
-/* colours */
-#define C_BG          RGB(255, 255, 255)
-#define C_PLATE       RGB(232, 234, 237)
-#define C_PLATE_EDGE  RGB(208, 211, 216)
-#define C_KEY         RGB(255, 255, 255)
-#define C_KEY_EDGE    RGB(150, 150, 150)
-#define C_KEY_SHADOW  RGB(190, 193, 198)
-#define C_TEXT        RGB(26, 26, 26)
-#define C_TEXT_DIM    RGB(96, 96, 96)
-#define C_OK_FILL     RGB(223, 246, 221)
-#define C_OK_EDGE     RGB(16, 124, 16)
-#define C_BAD_FILL    RGB(253, 231, 233)
-#define C_BAD_EDGE    RGB(197, 15, 31)
+/* looks ("themes") */
+typedef struct {
+    const WCHAR *name_en, *name_de;
+    COLORREF bg, plate, plate_edge, key, key_mod, key_edge, key_shadow, text, text_dim;
+    COLORREF ok_fill, ok_edge, ok_text, bad_fill, bad_edge;
+    COLORREF held;          /* CLR_INVALID = Windows accent colour */
+    int radius;             /* corner radius in 1/10 unit, 0 = square */
+    int bevel;              /* Windows 9x style 3D keys */
+    const WCHAR *face;      /* key font, NULL = UI font */
+} Theme;
+
+static const Theme s_themes[] = {
+    { L"Flat (Windows 10)", L"Flach (Windows 10)",
+      RGB(255, 255, 255), RGB(232, 234, 237), RGB(208, 211, 216), RGB(255, 255, 255), RGB(255, 255, 255),
+      RGB(150, 150, 150), RGB(190, 193, 198), RGB(26, 26, 26), RGB(96, 96, 96),
+      RGB(223, 246, 221), RGB(16, 124, 16), RGB(14, 80, 14), RGB(253, 231, 233), RGB(197, 15, 31),
+      CLR_INVALID, 12, 0, NULL },
+    { L"IBM Model M (beige)", L"IBM Model M (beige)",
+      RGB(238, 236, 228), RGB(205, 200, 186), RGB(165, 160, 146), RGB(238, 236, 228), RGB(178, 178, 172),
+      RGB(130, 128, 120), RGB(140, 136, 125), RGB(38, 38, 38), RGB(96, 92, 86),
+      RGB(206, 230, 196), RGB(60, 120, 50), RGB(30, 70, 25), RGB(245, 210, 200), RGB(170, 40, 30),
+      RGB(62, 82, 132), 5, 0, L"Arial" },
+    { L"Cherry (black)", L"Cherry (schwarz)",
+      RGB(32, 33, 36), RGB(18, 18, 20), RGB(64, 64, 68), RGB(48, 48, 51), RGB(40, 40, 43),
+      RGB(86, 86, 92), RGB(8, 8, 8), RGB(236, 236, 236), RGB(165, 165, 170),
+      RGB(26, 72, 40), RGB(90, 200, 110), RGB(175, 240, 185), RGB(92, 26, 32), RGB(255, 100, 100),
+      CLR_INVALID, 8, 0, NULL },
+    { L"Classic (Windows 9x)", L"Klassisch (Windows 9x)",
+      RGB(192, 192, 192), RGB(192, 192, 192), RGB(128, 128, 128), RGB(192, 192, 192), RGB(192, 192, 192),
+      RGB(0, 0, 0), RGB(128, 128, 128), RGB(0, 0, 0), RGB(64, 64, 64),
+      RGB(170, 220, 170), RGB(0, 128, 0), RGB(0, 64, 0), RGB(255, 190, 190), RGB(192, 0, 0),
+      RGB(0, 0, 128), 0, 1, L"Microsoft Sans Serif" }
+};
+#define N_THEMES ((int)(sizeof(s_themes) / sizeof(s_themes[0])))
+static const Theme *s_th = &s_themes[0];
+
+#define C_BG          (s_th->bg)
+#define C_PLATE       (s_th->plate)
+#define C_PLATE_EDGE  (s_th->plate_edge)
+#define C_KEY         (s_th->key)
+#define C_KEY_EDGE    (s_th->key_edge)
+#define C_KEY_SHADOW  (s_th->key_shadow)
+#define C_TEXT        (s_th->text)
+#define C_TEXT_DIM    (s_th->text_dim)
+#define C_OK_FILL     (s_th->ok_fill)
+#define C_OK_EDGE     (s_th->ok_edge)
+#define C_BAD_FILL    (s_th->bad_fill)
+#define C_BAD_EDGE    (s_th->bad_edge)
+#define C_HELD        (s_th->held == CLR_INVALID ? s_accent : s_th->held)
 #define C_LED_ON      RGB(60, 210, 60)
 #define C_LED_OFF     RGB(200, 200, 200)
+/* the wizard banner always uses light colours */
+#define B_TEXT        RGB(26, 26, 26)
+#define B_OK_FILL     RGB(223, 246, 221)
+#define B_OK_EDGE     RGB(16, 124, 16)
+#define B_BAD_FILL    RGB(253, 231, 233)
+#define B_BAD_EDGE    RGB(197, 15, 31)
+
+int kbdview_theme_count(void) { return N_THEMES; }
+const WCHAR *kbdview_theme_name(int i) { return g_lang_de ? s_themes[i].name_de : s_themes[i].name_en; }
+void kbdview_set_theme(int i)
+{
+    s_th = &s_themes[i >= 0 && i < N_THEMES ? i : 0];
+    s_font_unit = -1;
+    if (s_hwnd) InvalidateRect(s_hwnd, NULL, FALSE);
+}
 
 typedef struct {
     double unit;        /* pixels per quarter key */
@@ -130,6 +181,7 @@ static void make_fonts(int unit)
     if (s_font_key_tiny) DeleteObject(s_font_key_tiny);
     GetObjectW(g_font, sizeof(lf), &lf);
     lf.lfQuality = CLEARTYPE_QUALITY;
+    if (s_th->face) lstrcpynW(lf.lfFaceName, s_th->face, LF_FACESIZE);
     lf.lfHeight = -(unit * 11 / 10 > 6 ? unit * 11 / 10 : 6);
     s_font_key = CreateFontIndirectW(&lf);
     lf.lfHeight = -(unit * 17 / 10 > 8 ? unit * 17 / 10 : 8);
@@ -153,11 +205,11 @@ void kbdview_fonts_changed(void)
 static void key_colors(unsigned st, COLORREF *fill, COLORREF *edge, COLORREF *text)
 {
     if (st & KT_HELD) {
-        *fill = s_accent; *edge = s_accent; *text = RGB(255, 255, 255);
+        *fill = C_HELD; *edge = C_HELD; *text = RGB(255, 255, 255);
     } else if (st & (KT_CHATTER | KT_DEFECT)) {
         *fill = C_BAD_FILL; *edge = C_BAD_EDGE; *text = C_BAD_EDGE;
     } else if (st & KT_TESTED) {
-        *fill = C_OK_FILL; *edge = C_OK_EDGE; *text = RGB(14, 80, 14);
+        *fill = C_OK_FILL; *edge = C_OK_EDGE; *text = s_th->ok_text;
     } else {
         *fill = C_KEY; *edge = C_KEY_EDGE; *text = C_TEXT;
     }
@@ -194,11 +246,25 @@ static void draw_label(HDC dc, const RECT *r, const WCHAR *label, COLORREF color
     DrawTextW(dc, label, -1, &tr, DT_CENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
 }
 
+/* keys drawn in the darker "modifier" colour of two-tone keyboards */
+static int is_mod_key(const KeyGeo *k)
+{
+    unsigned id = k->id;
+    if (k->w != 4 || k->h != 4 || k->w2) return 1;
+    if (id >= 0x02 && id <= 0x0D) return 0;
+    if (id >= 0x10 && id <= 0x1B) return 0;
+    if (id >= 0x1E && id <= 0x29) return 0;
+    if (id >= 0x2B && id <= 0x35) return 0;
+    if (id == 0x56) return 0;
+    if (id >= 0x47 && id <= 0x53 && id != 0x4A && id != 0x4E) return 0;
+    return 1;
+}
+
 static void draw_key(HDC dc, const Geo *g, const KeyGeo *k, unsigned st, int hl)
 {
     COLORREF fill, edge, text;
     int gap = (int)(g->unit * 0.35 + 0.5);
-    int rad = (int)(g->unit * 1.2);
+    int rad = (int)(g->unit * s_th->radius / 10);
     int sh = g->unit >= 8 ? 2 : 1;
     HPEN pen, spen;
     HBRUSH br, sbr;
@@ -206,6 +272,7 @@ static void draw_key(HDC dc, const Geo *g, const KeyGeo *k, unsigned st, int hl)
     WCHAR label[64];
 
     key_colors(st, &fill, &edge, &text);
+    if (!(st & (KT_HELD | KT_TESTED | KT_CHATTER | KT_DEFECT)) && is_mod_key(k)) fill = s_th->key_mod;
     if (g_set.blink && s_blink && !(st & (KT_TESTED | KT_HELD | KT_DEFECT))) {
         fill = RGB(255, 236, 200);
         edge = RGB(230, 120, 0);
@@ -250,6 +317,22 @@ static void draw_key(HDC dc, const Geo *g, const KeyGeo *k, unsigned st, int hl)
         r.left = (x1 > x2 ? x1 : x2);
         r.bottom = (k->x2 > k->x) ? step : bot;
         if (k->x2 < k->x) r.top = step;
+    } else if (s_th->bevel) {
+        /* Windows 9x: raised 3D button, pressed = sunken */
+        RECT e = r;
+        FillRect(dc, &r, br);
+        DrawEdge(dc, &e, (st & KT_HELD) ? EDGE_SUNKEN : EDGE_RAISED, BF_RECT);
+        if (hl || (st & (KT_TESTED | KT_CHATTER | KT_DEFECT))) {
+            /* coloured frame inside the bevel */
+            HPEN fp = CreatePen(PS_SOLID, hl ? 2 : 1, edge);
+            InflateRect(&e, -3, -3);
+            SelectObject(dc, fp);
+            SelectObject(dc, GetStockObject(NULL_BRUSH));
+            Rectangle(dc, e.left, e.top, e.right, e.bottom);
+            SelectObject(dc, GetStockObject(NULL_PEN));
+            DeleteObject(fp);
+        }
+        if (st & KT_HELD) OffsetRect(&r, 1, 1);
     } else {
         SelectObject(dc, spen); SelectObject(dc, sbr);
         RoundRect(dc, r.left, r.top + sh, r.right, r.bottom + sh, rad, rad);
@@ -452,8 +535,8 @@ static void draw_banner(HDC dc, const Geo *g)
     int i, x, bh, pad = SC(10);
     s_nbtn = 0;
     if (IsRectEmpty(&r) || !wizard_banner(&b)) return;
-    edge = b.tone == 1 ? C_OK_EDGE : b.tone == 2 ? C_BAD_EDGE : s_accent;
-    fill = b.tone == 1 ? C_OK_FILL : b.tone == 2 ? C_BAD_FILL : RGB(229, 241, 251);
+    edge = b.tone == 1 ? B_OK_EDGE : b.tone == 2 ? B_BAD_EDGE : s_accent;
+    fill = b.tone == 1 ? B_OK_FILL : b.tone == 2 ? B_BAD_FILL : RGB(229, 241, 251);
     br = CreateSolidBrush(fill);
     pen = CreatePen(PS_SOLID, 1, edge);
     SelectObject(dc, pen); SelectObject(dc, br);
@@ -486,7 +569,7 @@ static void draw_banner(HDC dc, const Geo *g)
             RoundRect(dc, br2.left, br2.top, br2.right, br2.bottom, SC(4), SC(4));
             SelectObject(dc, pen);
             DeleteObject(bb); DeleteObject(bp);
-            SetTextColor(dc, primary ? RGB(255, 255, 255) : C_TEXT);
+            SetTextColor(dc, primary ? RGB(255, 255, 255) : B_TEXT);
             if (primary && s_btn_hot == i) SetTextColor(dc, RGB(255, 255, 200));
             DrawTextW(dc, b.btn[i], -1, &br2, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
         }
@@ -508,14 +591,14 @@ static void draw_banner(HDC dc, const Geo *g)
         lf.lfWeight = FW_BOLD;
         bold = CreateFontIndirectW(&lf);
         SelectObject(dc, bold);
-        SetTextColor(dc, b.tone ? edge : C_TEXT);
+        SetTextColor(dc, b.tone ? edge : B_TEXT);
         DrawTextW(dc, b.title, -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
         SelectObject(dc, g_font);
         DeleteObject(bold);
     }
     tr.top = tr.bottom;
     tr.bottom = r.bottom - SC(4);
-    SetTextColor(dc, C_TEXT);
+    SetTextColor(dc, B_TEXT);
     DrawTextW(dc, b.text, -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
 }
 
@@ -561,7 +644,7 @@ static void paint(HWND hwnd)
         HPEN pen = CreatePen(PS_SOLID, 1, C_PLATE_EDGE);
         SelectObject(mem, pen); SelectObject(mem, br);
         RoundRect(mem, g.plate.left, g.plate.top, g.plate.right, g.plate.bottom,
-                  (int)(g.unit * 3), (int)(g.unit * 3));
+                  (int)(g.unit * s_th->radius / 4), (int)(g.unit * s_th->radius / 4));
         SelectObject(mem, GetStockObject(NULL_PEN));
         DeleteObject(br); DeleteObject(pen);
     }

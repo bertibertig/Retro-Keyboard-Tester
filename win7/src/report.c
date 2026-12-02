@@ -151,6 +151,8 @@ static void build_text(Buf *b)
         putf(b, S(S_M_REVERSALS), g_ms.reversals); put(b, L"\r\n");
         putf(b, S(S_M_RATE), g_ms.rate_hz, g_ms.rate_max); put(b, L"\r\n");
         putf(b, S(S_M_MOVE), g_ms.sum_x, g_ms.sum_y, g_ms.dist); put(b, L"\r\n");
+        putf(b, S(S_M_SENSORSTAT), g_ms.jumps, g_ms.dropouts); put(b, L"\r\n");
+        if (g_ms.dpi) { putf(b, S(S_DPI_RESULT), g_ms.dpi, g_ms.dpi_counts, MS_DPI_CM); put(b, L"\r\n"); }
     }
 
     heading(b, S(S_RPT_LOG));
@@ -367,7 +369,10 @@ static void build_html(Buf *b)
         putf(b, S(S_M_WHEEL), g_ms.wheel[0], g_ms.wheel[1], g_ms.wheel[2], g_ms.wheel[3]); put(b, L"</li><li>");
         putf(b, S(S_M_REVERSALS), g_ms.reversals); put(b, L"</li><li>");
         putf(b, S(S_M_RATE), g_ms.rate_hz, g_ms.rate_max); put(b, L"</li><li>");
-        putf(b, S(S_M_MOVE), g_ms.sum_x, g_ms.sum_y, g_ms.dist); put(b, L"</li></ul>\r\n");
+        putf(b, S(S_M_MOVE), g_ms.sum_x, g_ms.sum_y, g_ms.dist); put(b, L"</li><li>");
+        putf(b, S(S_M_SENSORSTAT), g_ms.jumps, g_ms.dropouts); put(b, L"</li>");
+        if (g_ms.dpi) { put(b, L"<li>"); putf(b, S(S_DPI_RESULT), g_ms.dpi, g_ms.dpi_counts, MS_DPI_CM); put(b, L"</li>"); }
+        put(b, L"</ul>\r\n");
     }
 
     putf(b, L"<h2>%s</h2>\r\n<table><tr>", S(S_RPT_LOG));
@@ -468,11 +473,12 @@ static void build_json(Buf *b)
     }
     put(b, L"\r\n],\r\n");
     putf(b, L"\"mouse\":{\"presses\":[%lu,%lu,%lu,%lu,%lu],\"chatter_events\":%lu,\"wheel\":[%lu,%lu,%lu,%lu],"
-            L"\"reversals\":%lu,\"rate_hz\":%lu,\"rate_max\":%lu}\r\n}\r\n",
+            L"\"reversals\":%lu,\"rate_hz\":%lu,\"rate_max\":%lu,\"jumps\":%lu,\"dropouts\":%lu,\"dpi\":%lu}\r\n}\r\n",
          (unsigned long)g_ms.presses[0], (unsigned long)g_ms.presses[1], (unsigned long)g_ms.presses[2],
          (unsigned long)g_ms.presses[3], (unsigned long)g_ms.presses[4], (unsigned long)g_ms.chatter_events,
          (unsigned long)g_ms.wheel[0], (unsigned long)g_ms.wheel[1], (unsigned long)g_ms.wheel[2], (unsigned long)g_ms.wheel[3],
-         (unsigned long)g_ms.reversals, (unsigned long)g_ms.rate_hz, (unsigned long)g_ms.rate_max);
+         (unsigned long)g_ms.reversals, (unsigned long)g_ms.rate_hz, (unsigned long)g_ms.rate_max,
+         g_ms.jumps, g_ms.dropouts, (unsigned long)g_ms.dpi);
 }
 
 /* ---- writing ---------------------------------------------------------- */

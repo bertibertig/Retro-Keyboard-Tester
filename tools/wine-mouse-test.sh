@@ -19,8 +19,8 @@ sleep ${RKT_WAIT:-6}
 WID=$(xdotool search --name "Retro Keyboard Tester" | head -1)
 xdotool windowactivate --sync "$WID" 2>/dev/null || true
 eval "$(xdotool getwindowgeometry --shell "$WID")"
-# second tab ("Maus"/"Mouse") sits right of the first one below the toolbar
-xdotool mousemove $((X + 95)) $((Y + 52)) click 1
+# second tab ("Maus"/"Mouse") sits right of the first one below menu bar and toolbar
+xdotool mousemove $((X + 95)) $((Y + 72)) click 1
 sleep 0.5
 import -window root "$OUT/01-tab.png"
 CX=$((X + 300)); CY=$((Y + 300))

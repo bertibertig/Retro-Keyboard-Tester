@@ -27,7 +27,22 @@ Plan, Optionen und Feature-Auswahl: [docs/PLAN.md](docs/PLAN.md)
   Tasten (Rollover), Typematic-Verzögerung und -Rate
 - Num/Caps/Scroll-LED-Anzeige und LED-Lauflicht-Test
 - Tasten außerhalb des Layouts (F13–F24, Multimedia …) unter „Weitere Tasten“
-- Bericht als Textdatei (UTF-8)
+- Bericht als Text, HTML (mit Tastaturbild) oder JSON; *Datei → Berichte vergleichen*
+  zeigt zwei JSON-Berichte als Vorher/Nachher-Vergleich im Browser
+- **Geführter Test** (Tasten → LEDs mit Ja/Nein → Tastenwiederholung → Rollover →
+  Bestanden/Nicht bestanden) und **Rollover-Test** mit sieben Mustern (3–11 Tasten),
+  Bewertung NKRO/nKRO und Geistertasten
+- Scanrate-Schätzung (USB-Abfragerate aus den kürzesten Abständen zwischen Meldungen)
+- Pro Taste: Rechtsklick → als defekt markieren, eigene Prell-Schwelle; Haltedauer
+  (kürzeste/längste), hängende Tasten (> 5 s), ungetestete Tasten blinken auf Wunsch
+- Zeichen-Spalte im Protokoll (was die Taste im OS-Layout tippt), injizierte Eingaben
+  (AutoHotkey, Bildschirmtastatur) werden grau angezeigt und nicht gezählt
+- Klick-Ton, Werkstattmodus (Vollbild, „Nächste Tastatur“ speichert den Bericht),
+  automatischer Wechsel auf neu angesteckte Tastaturen
+- Adapter-Datenbank: bekannte PS/2→USB-Adapter, Konverter und KVMs per VID:PID mit Hinweis
+- Aussehen: Flach (Windows 10), IBM Model M (beige), Cherry (schwarz), Klassisch (Windows 9x)
+- Eigene Layout-Dateien, Beispiel IBM PC/XT 83: [docs/LAYOUTS.md](docs/LAYOUTS.md)
+- Einstellungen in `rkt.ini` (neben der EXE, falls vorhanden – portabel – sonst `%APPDATA%`)
 
 **Maus-Reiter**
 - Mauszeichnung mit L/R/M/X1/X2, Rad in vier Richtungen (inkl. Neige-Rad)
@@ -36,6 +51,13 @@ Plan, Optionen und Feature-Auswahl: [docs/PLAN.md](docs/PLAN.md)
 - Abfragerate (Hz) aus den Raw-Input-Bewegungsmeldungen, Bewegungsspur der Rohdaten
 - Geräteerkennung und Filter wie bei Tastaturen (USB/PS/2/Bluetooth)
 - Klicks zählen nur über der Testfläche, die Bedienelemente bleiben nutzbar
+- DPI-Messung (*Test → Maus-DPI messen*: Taste halten, 10 cm am Lineal entlang bewegen)
+- Sensor-Sprünge und -Aussetzer werden rot im Protokoll gemeldet
+
+**Kommandozeile** (`RKT7.exe /?`): `/lang=de|en`, `/layout=CODE`, `/look=0..3`,
+`/report=DATEI` (Bericht beim Beenden, Format nach Endung), `/kiosk`, `/guided`,
+`/rollover`, `/compare A.json B.json AUS.html`.
+Exit-Code: 0 alles getestet und in Ordnung, 1 ungetestete Tasten, 2 prellende/defekte Tasten.
 
 Nicht erfassbar sind Strg+Alt+Entf, Win+L und Fn. Fn wertet die Tastatur selbst aus.
 
@@ -54,5 +76,6 @@ common/   gemeinsamer C89-Kern: Scancodes, Layouts, Tastatur- und Maus-Testlogik
 win7/     Windows 7–10 (Win32/C)
 winxp/ win9x/ dos/   weitere Ären (geplant)
 tools/    Test-Skripte
-docs/     Plan
+layouts/  Beispiel-Layoutdateien
+docs/     Plan, Layout-Format, Release-Ablauf
 ```

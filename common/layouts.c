@@ -221,10 +221,66 @@ int layout_find(const LayoutDef *l, unsigned id)
     return -1;
 }
 
+/* ---- registry: built-in layouts plus layouts loaded from files ---- */
+
+#define MAX_LAYOUTS 64
+static const LayoutDef *reg[MAX_LAYOUTS];
+static int nreg;
+
+static void reg_init(void)
+{
+    int i;
+    if (nreg) return;
+    for (i = 0; i < rkt_layout_count && i < MAX_LAYOUTS; i++) reg[nreg++] = &rkt_layouts[i];
+}
+
+int layout_total(void)
+{
+    reg_init();
+    return nreg;
+}
+
+const LayoutDef *layout_get(int i)
+{
+    reg_init();
+    return (i >= 0 && i < nreg) ? reg[i] : reg[0];
+}
+
+int layout_index(const LayoutDef *l)
+{
+    int i;
+    reg_init();
+    for (i = 0; i < nreg; i++) if (reg[i] == l) return i;
+    return -1;
+}
+
 int layout_by_code(const char *code)
 {
     int i;
-    for (i = 0; i < rkt_layout_count; i++)
-        if (strcmp(rkt_layouts[i].code, code) == 0) return i;
+    reg_init();
+    for (i = 0; i < nreg; i++)
+        if (strcmp(reg[i]->code, code) == 0) return i;
     return -1;
+}
+
+int layout_register(const LayoutDef *l)
+{
+    int i = layout_by_code(l->code);
+    if (i >= 0) {
+        if (i < rkt_layout_count) return -1;    /* built-in codes are reserved */
+        reg[i] = l;
+        return i;
+    }
+    if (nreg >= MAX_LAYOUTS) return -1;
+    reg[nreg] = l;
+    return nreg++;
+}
+
+const LabelSet *labelset_by_code(const char *code)
+{
+    if (strcmp(code, "us") == 0) return &ls_us;
+    if (strcmp(code, "at") == 0) return &ls_at;
+    if (strcmp(code, "uk") == 0) return &ls_uk;
+    if (strcmp(code, "de") == 0) return &ls_de;
+    return 0;
 }

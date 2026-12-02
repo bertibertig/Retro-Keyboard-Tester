@@ -17,7 +17,16 @@ Maus
 - Reiter "Maus", Zeiger ueber die Testflaeche, alle Tasten klicken,
   Rad in alle Richtungen drehen, Maus zuegig kreisen (Abfragerate).
 
-"Bericht speichern..." schreibt eine Textdatei mit allen Ergebnissen.
+Tests (Menue "Test")
+- Gefuehrter Test: Tasten, LEDs, Tastenwiederholung, Rollover, Ergebnis.
+- Rollover-Test: mehrere Tasten gleichzeitig halten (NKRO/6KRO ...).
+- Maus-DPI messen: linke Taste halten, Maus 10 cm am Lineal entlang.
+- Rechtsklick auf eine Taste: als defekt markieren, eigene Prell-Schwelle.
+
+"Bericht speichern..." schreibt Text, HTML (mit Tastaturbild) oder JSON.
+"Datei > Berichte vergleichen" zeigt zwei JSON-Berichte vorher/nachher.
+Eigene Tastaturen: Layout-Dateien in den Ordner "layouts" legen
+(Beispiel: IBM PC/XT 83). Kommandozeile: RKT7.exe /?
 
 Projekt: https://github.com/bertibertig/Retro-Keyboard-Tester
 

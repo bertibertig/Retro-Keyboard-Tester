@@ -1,0 +1,109 @@
+# IBM PC/XT keyboard, 83 keys (model F, 1981) - example layout file
+# for Retro Keyboard Tester. Format: see docs/LAYOUTS.md.
+# Coordinates in quarter key units (4 = one normal key).
+
+code    us-xt83
+name    IBM PC/XT 83 (US)
+name_de IBM PC/XT 83 (US)
+labels  at
+lang    en-us
+leds    none            # the XT keyboard has no LEDs
+
+# function keys: two columns on the left
+key 3B  0  0 4 4
+key 3C  4  0 4 4
+key 3D  0  4 4 4
+key 3E  4  4 4 4
+key 3F  0  8 4 4
+key 40  4  8 4 4
+key 41  0 12 4 4
+key 42  4 12 4 4
+key 43  0 16 4 4
+key 44  4 16 4 4
+
+# row 1: Esc 1 2 3 4 5 6 7 8 9 0 - = Backspace
+key 01 10  0 4 4
+key 02 14  0 4 4
+key 03 18  0 4 4
+key 04 22  0 4 4
+key 05 26  0 4 4
+key 06 30  0 4 4
+key 07 34  0 4 4
+key 08 38  0 4 4
+key 09 42  0 4 4
+key 0A 46  0 4 4
+key 0B 50  0 4 4
+key 0C 54  0 4 4
+key 0D 58  0 4 4
+key 0E 62  0 8 4  Back\nspace
+
+# row 2: Tab Q .. ] and the tall Enter key
+key 0F 10  4 6 4
+key 10 16  4 4 4
+key 11 20  4 4 4
+key 12 24  4 4 4
+key 13 28  4 4 4
+key 14 32  4 4 4
+key 15 36  4 4 4
+key 16 40  4 4 4
+key 17 44  4 4 4
+key 18 48  4 4 4
+key 19 52  4 4 4
+key 1A 56  4 4 4
+key 1B 60  4 4 4
+key 1C 64  4 6 8
+
+# row 3: Ctrl A .. `
+key 1D 10  8 6 4
+key 1E 16  8 4 4
+key 1F 20  8 4 4
+key 20 24  8 4 4
+key 21 28  8 4 4
+key 22 32  8 4 4
+key 23 36  8 4 4
+key 24 40  8 4 4
+key 25 44  8 4 4
+key 26 48  8 4 4
+key 27 52  8 4 4
+key 28 56  8 4 4
+key 29 60  8 4 4
+
+# row 4: Shift \ Z .. / Shift PrtSc*
+key 2A 10 12 6 4
+key 2B 16 12 4 4
+key 2C 20 12 4 4
+key 2D 24 12 4 4
+key 2E 28 12 4 4
+key 2F 32 12 4 4
+key 30 36 12 4 4
+key 31 40 12 4 4
+key 32 44 12 4 4
+key 33 48 12 4 4
+key 34 52 12 4 4
+key 35 56 12 4 4
+key 36 60 12 6 4
+key 37 66 12 4 4  PrtSc\n*
+
+# row 5: Alt Space CapsLock
+key 38 10 16 8 4
+key 39 18 16 42 4
+key 3A 60 16 10 4
+
+# Num Lock and Scroll Lock above the keypad
+key 45 72  0 8 4  Num\nLock
+key 46 80  0 8 4  Scroll\nLock
+
+# keypad (doubles as cursor block)
+key 47 72  4 4 4  7\nHome
+key 48 76  4 4 4  8\n↑
+key 49 80  4 4 4  9\nPgUp
+key 4A 84  4 4 4  -
+key 4B 72  8 4 4  4\n←
+key 4C 76  8 4 4  5
+key 4D 80  8 4 4  6\n→
+key 4E 84  8 4 12 +
+key 4F 72 12 4 4  1\nEnd
+key 50 76 12 4 4  2\n↓
+key 51 80 12 4 4  3\nPgDn
+key 52 72 16 8 4  0\nIns
+key 53 80 16 4 4  .\nDel

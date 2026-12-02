@@ -190,6 +190,10 @@ Recherche: PassMark KeyboardTest, Aqua's KeyTest, Switch Hitter, Web-Tester
 sowie DOS-Diagnosen (PC-Doctor, AMIDiag, QA Plus, IBM Advanced Diagnostics).
 Aufwand: S = klein, M = mittel, L = groß. **★ = Empfehlung für die nächste Runde.**
 
+**Stand 2026-12:** Alle ausgewählten Funktionen sind in der Windows-7–10-Version umgesetzt,
+außer #13 (8042-Tests), die nur unter DOS möglich sind und mit der DOS-Version kommen.
+Die Retro-Looks gelten für die Tastaturansicht; die Mausansicht bleibt im flachen Stil.
+
 | # | Funktion | Vorbild | Aufwand | Ären |
 |---|---|---|---|---|
 | 1 ★ | Prell-Schwelle einstellbar (global + pro Taste), Prell-Zähler pro Taste im Tooltip | Chatter Blocker, keyboardtest.io | S | alle |

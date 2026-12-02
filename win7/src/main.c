@@ -1,6 +1,7 @@
 /* main.c - Retro Keyboard Tester for Windows 7-10 */
 #include "app.h"
 #include <shellapi.h>
+#include <commdlg.h>
 #include <commctrl.h>
 #include <uxtheme.h>
 #include <wchar.h>
@@ -26,6 +27,7 @@
 #define IDM_SAVE        200
 #define IDM_EXIT        201
 #define IDM_COMPARE     202
+#define IDM_LOADLAYOUT  203
 #define IDM_KIOSK       210
 #define IDM_BLINK       211
 #define IDM_SOUND       212
@@ -38,6 +40,8 @@
 #define IDM_RESET       237
 #define IDM_ROLLOVER    238
 #define IDM_GUIDED      239
+#define IDM_DPI         240
+#define IDM_THEME       280     /* + theme index */
 #define IDM_ABOUT       250
 #define IDM_KEY_DEFECT  260
 #define IDM_KEY_THRESH  270     /* + index, 0 = global */
@@ -152,6 +156,7 @@ void key_name(unsigned id, WCHAR *buf, int n)
         unsigned k = id & 0xFF;
         if (k < MS_BUTTONS) lstrcpynW(buf, S(S_MB_LEFT + (int)k), n);
         else if (k >= 0x10 && k < 0x14) lstrcpynW(buf, S(S_MW_UP + (int)(k - 0x10)), n);
+        else if (id == MS_ID_MOVE) lstrcpynW(buf, S(S_M_SENSOR), n);
         else lstrcpynW(buf, L"?", n);
         return;
     }
@@ -201,7 +206,10 @@ void log_format(const LogEntry *e, int col, WCHAR *buf, int n)
             _snwprintf(buf, n, L"%s – %s", S((e->ev & KT_EV_UP) ? S_EV_UP : S_EV_DOWN), S(S_EV_INJECTED));
             break;
         }
-        if (e->ev & MS_EV_REVERSAL) lstrcpynW(buf, S(S_EV_REVERSAL), n);
+        if (e->ev & MS_EV_JUMP) _snwprintf(buf, n, S(S_EV_JUMP), e->gap);
+        else if (e->ev & MS_EV_DROPOUT) _snwprintf(buf, n, S(S_EV_DROPOUT), e->gap);
+        else if (e->ev & MS_EV_DPI) _snwprintf(buf, n, S(S_EV_DPI), e->gap);
+        else if (e->ev & MS_EV_REVERSAL) lstrcpynW(buf, S(S_EV_REVERSAL), n);
         else if (e->ev & MS_EV_WHEEL) _snwprintf(buf, n, S(S_EV_WHEEL), e->reps);
         else if ((e->ev & KT_EV_CHATTER) && MS_IS_ID(e->id)) _snwprintf(buf, n, S(S_EV_DCLICK), e->gap);
         else if (e->ev & KT_EV_CHATTER) _snwprintf(buf, n, S(S_EV_CHATTER), e->gap);
@@ -358,7 +366,12 @@ static void on_raw_mouse(const RAWMOUSE *m, HANDLE hdev)
         g_abs_x = ax; g_abs_y = ay; g_abs_valid = TRUE;
     }
     if (dx || dy) {
-        ms_move(&g_ms, dx, dy, ms);
+        unsigned long since = ms - g_ms.t_move;
+        int mev = ms_move(&g_ms, dx, dy, ms);
+        if (mev) {
+            log_add(MS_ID_MOVE, 0, mev, dev, 0, ms, (mev & MS_EV_JUMP) ? g_ms.last_mag : since, 1);
+            if (g_set.sound) sound_play(1);
+        }
         g_raw_move_ms = ms ? ms : 1;
         mouseview_moved();
     }
@@ -375,7 +388,7 @@ static void on_raw_mouse(const RAWMOUSE *m, HANDLE hdev)
         }
         if ((f & (down_flag[b] << 1)) && (over || (g_ms.state[b] & KT_HELD))) {
             ev = ms_button(&g_ms, b, 0, ms, &gap);
-            log_add(MS_ID_BUTTON(b), vk[b], ev, dev, 0, ms, 0, 1);
+            log_add(MS_ID_BUTTON(b), vk[b], ev, dev, 0, ms, (ev & MS_EV_DPI) ? g_ms.dpi : 0, 1);
         }
     }
     if ((f & (RI_MOUSE_WHEEL | RI_MOUSE_HWHEEL)) && over) {
@@ -598,12 +611,17 @@ static HMENU build_menu(void)
     m = CreatePopupMenu();
     AppendMenuW(m, MF_STRING, IDM_SAVE, S(S_MENU_SAVE));
     AppendMenuW(m, MF_STRING, IDM_COMPARE, S(S_MENU_COMPARE));
+    AppendMenuW(m, MF_STRING, IDM_LOADLAYOUT, S(S_MENU_LOADLAYOUT));
     AppendMenuW(m, MF_SEPARATOR, 0, NULL);
     AppendMenuW(m, MF_STRING, IDM_EXIT, S(S_MENU_EXIT));
     AppendMenuW(bar, MF_POPUP, (UINT_PTR)m, S(S_MENU_FILE));
 
     m = CreatePopupMenu();
     AppendMenuW(m, MF_STRING | (g_kiosk ? MF_CHECKED : 0), IDM_KIOSK, S(S_MENU_KIOSK));
+    sub = CreatePopupMenu();
+    for (i = 0; i < kbdview_theme_count(); i++)
+        AppendMenuW(sub, MF_STRING | (g_set.theme == i ? MF_CHECKED : 0), IDM_THEME + i, kbdview_theme_name(i));
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)sub, S(S_MENU_LOOK));
     AppendMenuW(m, MF_STRING | (g_set.blink ? MF_CHECKED : 0), IDM_BLINK, S(S_MENU_BLINK));
     AppendMenuW(m, MF_STRING | (g_set.sound ? MF_CHECKED : 0), IDM_SOUND, S(S_MENU_SOUND));
     sub = CreatePopupMenu();
@@ -625,6 +643,7 @@ static HMENU build_menu(void)
     AppendMenuW(m, MF_SEPARATOR, 0, NULL);
     AppendMenuW(m, MF_STRING, IDM_GUIDED, S(S_MENU_GUIDED));
     AppendMenuW(m, MF_STRING, IDM_ROLLOVER, S(S_MENU_ROLLOVER));
+    AppendMenuW(m, MF_STRING, IDM_DPI, S(S_MENU_DPI));
     AppendMenuW(m, MF_STRING, IDM_LEDTEST, S(S_LEDTEST));
     AppendMenuW(m, MF_STRING, IDM_RESET, S(S_RESET));
     AppendMenuW(bar, MF_POPUP, (UINT_PTR)m, S(S_MENU_TEST));
@@ -702,11 +721,12 @@ void key_context_menu(unsigned id, int sx, int sy)
 
 static void fill_layout_combo(void)
 {
-    int i, sel = (int)(g_layout - rkt_layouts);
+    int i, sel = layout_index(g_layout);
     WCHAR w[128];
     SendMessageW(g_cb_layout, CB_RESETCONTENT, 0, 0);
-    for (i = 0; i < rkt_layout_count; i++) {
-        utf8_to_w(g_lang_de ? rkt_layouts[i].name_de : rkt_layouts[i].name_en, w, 128);
+    for (i = 0; i < layout_total(); i++) {
+        const LayoutDef *l = layout_get(i);
+        utf8_to_w(g_lang_de ? l->name_de : l->name_en, w, 128);
         SendMessageW(g_cb_layout, CB_ADDSTRING, 0, (LPARAM)w);
     }
     SendMessageW(g_cb_layout, CB_SETCURSEL, sel, 0);
@@ -744,6 +764,9 @@ static void set_mode(int mode)
     EnableWindow(g_btn_led, mode == 0 && g_led_step < 0);
     EnableWindow(g_chk_capture, mode == 0);
     fill_device_combo();
+    g_hover_id = 0;
+    g_hover_text[0] = 0;
+    update_status();
     SetFocus(mode == 0 ? g_kbd : g_mview);
 }
 
@@ -878,6 +901,58 @@ static HWND mkctl(const WCHAR *cls, DWORD style, int id)
     return h;
 }
 
+/* ---- layout files ---------------------------------------------------- */
+
+/* parses one layout file; on error *err gets a message. Returns the index or -1 */
+static int load_layout_file(const WCHAR *path, WCHAR *err, int nerr)
+{
+    HANDLE h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    DWORD sz, rd = 0;
+    char *text, msg[200];
+    LayoutDef *l;
+    int idx = -1;
+    err[0] = 0;
+    if (h == INVALID_HANDLE_VALUE) { lstrcpynW(err, S(S_LAYOUT_READFAIL), nerr); return -1; }
+    sz = GetFileSize(h, NULL);
+    if (sz > 1024 * 1024) { CloseHandle(h); lstrcpynW(err, S(S_LAYOUT_READFAIL), nerr); return -1; }
+    text = (char *)malloc(sz + 1);
+    if (text && ReadFile(h, text, sz, &rd, NULL)) {
+        text[rd] = 0;
+        l = layout_parse(text, msg, sizeof(msg));
+        if (l) {
+            idx = layout_register(l);
+            if (idx < 0) lstrcpynW(err, S(S_LAYOUT_CODEUSED), nerr);
+        } else {
+            utf8_to_w(msg, err, nerr);
+        }
+    } else lstrcpynW(err, S(S_LAYOUT_READFAIL), nerr);
+    free(text);
+    CloseHandle(h);
+    return idx;
+}
+
+/* layouts\*.txt next to the program */
+static void load_layout_dir(void)
+{
+    WCHAR dir[MAX_PATH], pat[MAX_PATH], path[MAX_PATH], err[300], *p;
+    WIN32_FIND_DATAW fd;
+    HANDLE fh;
+    GetModuleFileNameW(NULL, dir, MAX_PATH);
+    p = wcsrchr(dir, L'\\');
+    if (!p) return;
+    lstrcpyW(p + 1, L"layouts");
+    _snwprintf(pat, MAX_PATH, L"%s\\*.txt", dir);
+    pat[MAX_PATH - 1] = 0;
+    fh = FindFirstFileW(pat, &fd);
+    if (fh == INVALID_HANDLE_VALUE) return;
+    do {
+        _snwprintf(path, MAX_PATH, L"%s\\%s", dir, fd.cFileName);
+        path[MAX_PATH - 1] = 0;
+        load_layout_file(path, err, 300);       /* broken files are skipped silently */
+    } while (FindNextFileW(fh, &fd));
+    FindClose(fh);
+}
+
 static void choose_defaults(void)
 {
     LANGID ui = GetUserDefaultUILanguage();
@@ -891,7 +966,7 @@ static void choose_defaults(void)
     else code = g_lang_de ? "de-iso105" : "us-ansi104";
     if (g_set.layout[0] && layout_by_code(g_set.layout) >= 0) code = g_set.layout;
     i = layout_by_code(code);
-    g_layout = &rkt_layouts[i < 0 ? 0 : i];
+    g_layout = layout_get(i < 0 ? 0 : i);
 }
 
 static void set_kiosk(BOOL on)
@@ -1003,7 +1078,8 @@ static LRESULT on_notify(NMHDR *nh)
             const LogEntry *e = log_get((int)cd->nmcd.dwItemSpec);
             if (e) {
                 if (e->ev & EV_INJECTED) cd->clrText = RGB(150, 150, 170);
-                else if (e->ev & KT_EV_CHATTER) cd->clrText = RGB(197, 15, 31);
+                else if (e->ev & (KT_EV_CHATTER | MS_EV_REVERSAL | MS_EV_JUMP | MS_EV_DROPOUT)) cd->clrText = RGB(197, 15, 31);
+                else if (e->ev & MS_EV_DPI) cd->clrText = RGB(0, 90, 158);
                 else if (e->ev & KT_EV_STRAY) cd->clrText = RGB(202, 80, 16);
                 else if (e->ev & KT_EV_REPEAT) cd->clrText = RGB(128, 128, 128);
                 else if (e->ev & KT_EV_UP) cd->clrText = RGB(90, 90, 90);
@@ -1058,6 +1134,7 @@ static void on_create(HWND hwnd)
         TabCtrl_InsertItem(g_tab, 1, &ti);
     }
     g_kbd = kbdview_create(hwnd, IDC_KBD);
+    kbdview_set_theme(g_set.theme);
     g_mview = mouseview_create(hwnd, IDC_MOUSE);
     g_list = CreateWindowExW(0, WC_LISTVIEWW, L"",
                              WS_CHILD | WS_VISIBLE | WS_BORDER | LVS_REPORT | LVS_OWNERDATA |
@@ -1165,8 +1242,8 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         case IDC_LAYOUT:
             if (HIWORD(wp) == CBN_SELCHANGE) {
                 int i = (int)SendMessageW(g_cb_layout, CB_GETCURSEL, 0, 0);
-                if (i >= 0 && i < rkt_layout_count) {
-                    g_layout = &rkt_layouts[i];
+                if (i >= 0 && i < layout_total()) {
+                    g_layout = layout_get(i);
                     g_nextra = 0;
                     lstrcpynA(g_set.layout, g_layout->code, sizeof(g_set.layout));
                     settings_save();
@@ -1244,6 +1321,43 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             if (g_mode == 0) led_test_start();
             focus_keyboard();
             return 0;
+        case IDM_DPI:
+            if (g_mode != 1) { TabCtrl_SetCurSel(g_tab, 1); set_mode(1); }
+            ms_dpi_arm(&g_ms, 1);
+            mouseview_refresh();
+            focus_keyboard();
+            return 0;
+        case IDM_LOADLAYOUT: {
+            OPENFILENAMEW ofn;
+            WCHAR file[MAX_PATH], err[300], msg[700];
+            int idx;
+            file[0] = 0;
+            ZeroMemory(&ofn, sizeof(ofn));
+            ofn.lStructSize = sizeof(ofn);
+            ofn.hwndOwner = hwnd;
+            ofn.lpstrFilter = S(S_LAYOUT_FILTER);
+            ofn.lpstrFile = file;
+            ofn.nMaxFile = MAX_PATH;
+            ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+            if (GetOpenFileNameW(&ofn)) {
+                idx = load_layout_file(file, err, 300);
+                if (idx >= 0) {
+                    g_layout = layout_get(idx);
+                    g_nextra = 0;
+                    lstrcpynA(g_set.layout, g_layout->code, sizeof(g_set.layout));
+                    settings_save();
+                    fill_layout_combo();
+                    relayout();
+                    kbdview_refresh();
+                } else {
+                    _snwprintf(msg, 700, L"%s\n\n%s", file, err);
+                    msg[699] = 0;
+                    MessageBoxW(hwnd, msg, S(S_APPTITLE), MB_OK | MB_ICONWARNING);
+                }
+            }
+            focus_keyboard();
+            return 0;
+        }
         case IDM_COMPARE:
             report_compare(hwnd);
             focus_keyboard();
@@ -1288,6 +1402,14 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             focus_keyboard();
             return 0;
         default:
+            if (LOWORD(wp) >= IDM_THEME && LOWORD(wp) < IDM_THEME + kbdview_theme_count()) {
+                g_set.theme = LOWORD(wp) - IDM_THEME;
+                kbdview_set_theme(g_set.theme);
+                settings_save();
+                update_menu();
+                focus_keyboard();
+                return 0;
+            }
             if (LOWORD(wp) >= IDM_THRESH && LOWORD(wp) < IDM_THRESH + N_THRESH) {
                 g_set.chatter_ms = g_thresholds[LOWORD(wp) - IDM_THRESH];
                 g_kt.chatter_ms = (unsigned long)g_set.chatter_ms;
@@ -1330,11 +1452,11 @@ static void usage(void)
     WCHAR codes[400], t[1600];
     int i;
     codes[0] = 0;
-    for (i = 0; i < rkt_layout_count; i++) {
+    for (i = 0; i < layout_total(); i++) {
         WCHAR c[40];
-        utf8_to_w(rkt_layouts[i].code, c, 40);
+        utf8_to_w(layout_get(i)->code, c, 40);
         if (i) lstrcatW(codes, L", ");
-        lstrcatW(codes, c);
+        if (wcslen(codes) + wcslen(c) < 380) lstrcatW(codes, c);
     }
     _snwprintf(t, 1600, S(S_USAGE), codes);
     t[1599] = 0;
@@ -1364,9 +1486,12 @@ static int parse_cmdline(int *kiosk, int *start)
             code[39] = 0;
             li = layout_by_code(code);
             if (li < 0) { usage(); rc = 3; }
-            else g_layout = &rkt_layouts[li];
+            else g_layout = layout_get(li);
         } else if (!lstrcmpiW(a, L"report") && v) {
             GetFullPathNameW(v, MAX_PATH, g_cl_report, NULL);
+        } else if (!lstrcmpiW(a, L"look") && v) {
+            g_set.theme = _wtoi(v);
+            if (g_set.theme < 0 || g_set.theme >= 4) g_set.theme = 0;
         } else if (!lstrcmpiW(a, L"kiosk")) {
             *kiosk = 1;
         } else if (!lstrcmpiW(a, L"guided")) {
@@ -1411,6 +1536,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show)
     icc.dwSize = sizeof(icc);
     icc.dwICC = ICC_LISTVIEW_CLASSES | ICC_BAR_CLASSES | ICC_STANDARD_CLASSES;
     InitCommonControlsEx(&icc);
+    load_layout_dir();
     choose_defaults();
     rc = parse_cmdline(&cl_kiosk, &cl_start);
     if (rc >= 0) return rc;
