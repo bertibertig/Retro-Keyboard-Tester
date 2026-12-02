@@ -1,3 +1,4 @@
 build/
 *.o
 *.res.o
+dist/

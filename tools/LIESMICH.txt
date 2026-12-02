@@ -1,0 +1,28 @@
+Retro Keyboard Tester @VERSION@ - Windows 7 bis 10
+=====================================================
+
+Tastatur- und Maus-Tester. RKT7.exe starten, keine Installation noetig.
+32 Bit, laeuft auf 32- und 64-Bit-Windows 7, 8, 8.1, 10 (und 11).
+
+Tastatur
+- Alle Tasten druecken: weiss = ungetestet, blau = gedrueckt,
+  gruen = getestet, rot = prellt.
+- Layout oben waehlen (Deutsch/Englisch, ISO/ANSI, IBM AT 84).
+- "Geraet" filtert auf eine einzelne Tastatur (USB / PS/2 / Bluetooth).
+- "Systemtasten abfangen": Win-Tasten und Alt+Tab werden getestet statt
+  ausgefuehrt. Zum Verlassen mit der Maus klicken oder Haken entfernen.
+- Nicht erfassbar: Strg+Alt+Entf, Win+L, Fn.
+
+Maus
+- Reiter "Maus", Zeiger ueber die Testflaeche, alle Tasten klicken,
+  Rad in alle Richtungen drehen, Maus zuegig kreisen (Abfragerate).
+
+"Bericht speichern..." schreibt eine Textdatei mit allen Ergebnissen.
+
+Projekt: https://github.com/bertibertig/Retro-Keyboard-Tester
+
+-----------------------------------------------------
+Keyboard and mouse tester for Windows 7-10. Run RKT7.exe, no install.
+The UI follows the system language (German/English) and has a switch
+button. Press every key; pick your layout at the top. Use the "Mouse"
+tab for buttons, wheel, double click defects and polling rate.

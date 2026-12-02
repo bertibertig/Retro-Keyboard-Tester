@@ -1,12 +1,14 @@
 # Retro Keyboard Tester - Windows 7-10 frontend (cross build with MinGW-w64)
+# Links against msvcrt.dll (present on every Windows), not the UCRT that
+# Windows 7/8 lack without an update.
 CC      = i686-w64-mingw32-gcc
 WINDRES = i686-w64-mingw32-windres
 
 COMMON  = ../common
-CFLAGS  = -std=c99 -Os -Wall -Wextra -Wno-unused-parameter -municode \
+CFLAGS  = -std=c99 -Os -mcrtdll=msvcrt-os -D__MSVCRT_VERSION__=0x700 -Wall -Wextra -Wno-unused-parameter -municode \
           -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0601 -DWINVER=0x0601 \
           -I$(COMMON) -Isrc
-LDFLAGS = -mwindows -municode -s -static-libgcc
+LDFLAGS = -mwindows -municode -s -static-libgcc -mcrtdll=msvcrt-os
 LIBS    = -lcomctl32 -lcomdlg32 -luxtheme -lgdi32 -luser32 -lkernel32
 
 SRC = src/main.c src/kbdview.c src/devices.c src/strings.c src/report.c src/mouseview.c \
